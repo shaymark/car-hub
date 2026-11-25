@@ -22,6 +22,8 @@ body.home .top{position:sticky;top:0;z-index:2;background:linear-gradient(#0b0f1
 .t2{background:linear-gradient(135deg,#3a7bfd,#1a2f80)}
 .t3{background:linear-gradient(135deg,#f5a623,#9a4b00)}
 .t4{background:linear-gradient(135deg,#18b47b,#0b5a46)}
+.tile.long b{font-size:calc(var(--tile)*.112);letter-spacing:-.01em}
+.t5{background:linear-gradient(135deg,#8a4dff,#2b1470)}
 
 @media (orientation:portrait){.top h1{font-size:min(5.5vh,7vw)}#clock{font-size:min(5vh,6vw)}}
 html.home{scrollbar-width:none}html.home::-webkit-scrollbar{display:none}
