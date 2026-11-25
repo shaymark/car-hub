@@ -495,13 +495,13 @@ const Audio = {
 
 // ---------------- game state ----------------
 const G = { state: 'menu', s: 0, x: 0, v: 0, t: 0, off: 0, yaw: 0, latV: 0, bonus: 0, sharpOk: 0, crashT: 0, count: 0, auto: qs.has('auto') };
-let time = 0, steerPx = 0, keyDir = 0, nudge = 0, camHead = 0, camPos = new THREE.Vector3(), camInit = false;
+let time = 0, steerPx = 0, wheel = 0, wheelT = -9, wheelHeld = false, keyDir = 0, nudge = 0, camHead = 0, camPos = new THREE.Vector3(), camInit = false;
 function newRun(st) {
   resetTrack(); objs.length = 0; objGen = 0;
   Object.assign(G, { s: 0, x: 0, v: SPEED[S.speed], t: 0, off: 0, yaw: 0, latV: 0, bonus: 0, sharpOk: 0, crashT: 0, state: st });
-  steerPx = 0; nudge = 0; camInit = false;
+  steerPx = 0; nudge = 0; wheel = 0; camInit = false;
 }
-const DRIFT = 0.14;
+const DRIFT = 0.14, LAT_MAX = 7.5, WHEEL_FULL = 0.3, WHEEL_HOLD = 0.08;
 function carGeom() {
   const g = Math.floor(G.s / DS), f = G.s / DS - g, i = g - T.base;
   const th = lerp(T.th[i], T.th[i + 1], f), X = lerp(T.X[i], T.X[i + 1], f), Z = lerp(T.Z[i], T.Z[i + 1], f);
@@ -529,6 +529,10 @@ function physics(dt) {
   let dx = 0;
   if (playing || st === 'count') {
     dx = steerPx * sens; steerPx = 0;
+    // cruise-style wheel: a drag sets it, it holds while input keeps coming, then eases back to centre (~0.4s)
+    if (!wheelHeld && time - wheelT > WHEEL_HOLD) wheel *= Math.exp(-dt / 0.12);
+    if (Math.abs(wheel) < 0.004) wheel = 0;
+    dx += wheel * LAT_MAX * dt;
     dx += keyDir * 7.5 * dt;
     if (nudge) { const n = Math.sign(nudge) * Math.min(Math.abs(nudge), 10 * dt); nudge -= n; dx += n; }
     if (G.auto) dx += (-(G.x) * 2.5 + cg.k * G.v * G.v * DRIFT) * dt;
@@ -654,7 +658,7 @@ document.querySelectorAll('.seg').forEach((seg) => seg.addEventListener('click',
 }));
 function start() {
   Audio.init(); newRun('count'); show(null);
-  $('hud').classList.remove('hidden'); $('pauseBtn').classList.remove('hidden'); $('hint').classList.remove('hidden');
+  $('hud').classList.remove('hidden'); $('pauseBtn').classList.remove('hidden'); $('hint').classList.remove('hidden'); $('steer').classList.remove('hidden');
   let n = 3; const c = $('count'); c.classList.remove('hidden');
   const tick = () => {
     if (G.state !== 'count') return;
@@ -665,7 +669,7 @@ function start() {
   };
   tick();
 }
-function toMenu() { newRun('menu'); show('menu'); paintSegs(); $('hud').classList.add('hidden'); $('pauseBtn').classList.add('hidden'); $('count').classList.add('hidden'); $('hint').classList.add('hidden'); }
+function toMenu() { newRun('menu'); show('menu'); paintSegs(); $('hud').classList.add('hidden'); $('pauseBtn').classList.add('hidden'); $('count').classList.add('hidden'); $('hint').classList.add('hidden'); $('steer').classList.add('hidden'); }
 function pause() { if (G.state !== 'play') return; G.state = 'pause'; show('pause'); Audio.drive(0, false, false); }
 function resume() { if (G.state !== 'pause') return; show(null); G.state = 'play'; Audio.init(); }
 $('startBtn').onclick = start; $('againBtn').onclick = start;
@@ -676,24 +680,43 @@ $('homeBtn').onclick = () => { location.href = '/'; };
 $('muteBtn').onclick = () => { S.mute = S.mute ? 0 : 1; save(); paintSegs(); Audio.init(); Audio.setMute(S.mute); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
-// ---- steering input: drag = move the car sideways; quick tap on a side = small nudge ----
+// ---- steering input: drag turns a wheel (held while dragging, eases back after); quick tap on a side = small nudge ----
+// dx in CSS px. Used by pointer drags and by the Android Auto app bridge (v2.3+), which forwards raw scroll deltas.
+function steerInput(dx) {
+  if (!isFinite(dx) || !dx) return;
+  const full = WHEEL_FULL * Math.max(320, window.innerWidth) / SENS[S.sens];
+  // reversing direction snaps through centre so corrections feel immediate
+  if (wheel && Math.sign(dx) !== Math.sign(wheel) && Math.abs(dx) > 2) wheel *= 0.35;
+  wheel = clamp(wheel + dx / full, -1, 1);
+  wheelT = time;
+}
+window.EndlessRoadInput = window.AAInput = {
+  v: 1,
+  steer(dx) { if (G.state === 'play' || G.state === 'count') steerInput(+dx); return G.state; },
+  end() { wheelHeld = false; wheelT = Math.min(wheelT, time); return true; },
+  tap(x) { if (G.state === 'play') { nudge += (x < window.innerWidth / 2 ? -1 : 1) * 1.3; return true; } return false; },
+  get wheel() { return wheel; },
+};
 // Works with the Android Auto app (its drags arrive as touch drags from the screen centre, taps as taps).
 let ptr = null;
 const isUI = (el) => el.closest && el.closest('button,.panel');
 window.addEventListener('pointerdown', (e) => {
   if (isUI(e.target)) return;
-  ptr = { id: e.pointerId, x: e.clientX, x0: e.clientX, y0: e.clientY, t: performance.now(), moved: false };
+  ptr = { id: e.pointerId, x: e.clientX, x0: e.clientX, y0: e.clientY, t: performance.now(), moved: false, moves: 0 };
+  wheelHeld = e.pointerType !== 'mouse' || e.buttons > 0;
 }, { passive: true });
 window.addEventListener('pointermove', (e) => {
   if (!ptr || e.pointerId !== ptr.id) return;
   const dx = e.clientX - ptr.x; ptr.x = e.clientX;
   if (Math.abs(e.clientX - ptr.x0) + Math.abs(e.clientY - ptr.y0) > 10) ptr.moved = true;
-  if (G.state === 'play' || G.state === 'count') steerPx += dx;
+  ptr.moves++;
+  if (G.state === 'play' || G.state === 'count') steerInput(dx);
 }, { passive: true });
 const endPtr = (e) => {
   if (!ptr || e.pointerId !== ptr.id) return;
-  if (!ptr.moved && performance.now() - ptr.t < 350 && G.state === 'play') nudge += (e.clientX < window.innerWidth / 2 ? -1 : 1) * 1.3;
-  ptr = null;
+  // A tap (no movement at all) on a side = small nudge. Tiny synthetic drags are steering, not taps.
+  if (!ptr.moves && !ptr.moved && performance.now() - ptr.t < 350 && G.state === 'play') nudge += (e.clientX < window.innerWidth / 2 ? -1 : 1) * 1.3;
+  ptr = null; wheelHeld = false; wheelT = time;
 };
 window.addEventListener('pointerup', endPtr); window.addEventListener('pointercancel', endPtr);
 ['touchmove', 'touchstart'].forEach((t) => document.addEventListener(t, (e) => { if (!isUI(e.target)) e.preventDefault(); }, { passive: false }));
@@ -713,6 +736,7 @@ let last = performance.now(), acc = 0, frames = 0, fpsT = 0, fps = 60;
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; time += dt;
   physics(dt);
+  { const sw = $('steer').firstChild, p = Math.abs(wheel) * 50; sw.style.width = p.toFixed(1) + '%'; sw.style.left = (wheel < 0 ? 50 - p : 50).toFixed(1) + '%'; }
   if (G.state !== 'pause') updateScene(dt);
   if (G.state === 'play' || G.state === 'crash') {
     $('hDist').textContent = score().toLocaleString('he-IL');
@@ -733,7 +757,7 @@ function loop(now) {
 }
 // test / debug hooks
 window.__road = { G, S, R_ASPH, R_LL, T, camera, scene, ground, get fps() { return fps; }, get res() { return resScale; }, start, pause, resume, toMenu,
-  steer(px) { steerPx += px; }, tick(n, dt = 1 / 60) { for (let i = 0; i < n; i++) { time += dt; physics(dt); updateScene(dt); } renderer.render(scene, camera); } };
+  steer(px) { steerInput(px); }, get wheel() { return wheel; }, get time() { return time; }, tick(n, dt = 1 / 60) { for (let i = 0; i < n; i++) { time += dt; physics(dt); updateScene(dt); } renderer.render(scene, camera); } };
 if (qs.has('fixedres')) G.fixedRes = true;
 
 applyMode(); newRun('menu'); paintSegs(); resize();
