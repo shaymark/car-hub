@@ -45,3 +45,6 @@ body{direction:rtl}
 .sp1.sel,.rt.sel{background:#3a7bfd}
 @media (orientation:portrait){#idle{flex-direction:column;justify-content:center;text-align:center}.radar{width:34vh;height:34vh}
  #card{flex-direction:column}.pic{flex:0 0 38%}.body{padding:2vh 4vw}.top h1{font-size:4vh}}
+.top .btn,.top h1,.chip{white-space:nowrap}
+@media (max-width:900px){.top{gap:1.4vw;padding:0 2vw}.top h1{font-size:4.6vh}.top .btn{font-size:3.2vh;padding:1.4vh 2.2vh}.chip{font-size:2.9vh;padding:1vh 1.8vh}}
+@media (max-width:620px){.top h1{display:none}}
