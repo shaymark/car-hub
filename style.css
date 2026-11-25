@@ -5,15 +5,21 @@ html,body{height:100%;background:#0b0f17;color:#e8ecf3;font-family:system-ui,-ap
 .top .sp{flex:1}
 .btn{background:#1c2433;color:#fff;border:0;border-radius:2.2vh;font-size:4vh;font-weight:700;padding:2vh 3.5vh;min-height:9vh;cursor:pointer}
 .btn:active{transform:scale(.96);background:#2a3550}
-.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:3vh;padding:0 3vw 4vh;height:87vh}
-.tile{border-radius:4vh;display:flex;flex-direction:column;justify-content:flex-end;padding:4vh;text-decoration:none;color:#fff;position:relative;overflow:hidden;box-shadow:0 1vh 4vh rgba(0,0,0,.4)}
-.tile:active{transform:scale(.97)}
-.tile .ic{position:absolute;top:4vh;left:4vh;font-size:16vh;line-height:1}
-.tile b{font-size:5.4vh;font-weight:800}
-.tile span{font-size:3.4vh;opacity:.85;margin-top:.8vh}
+/* Home: square tiles in a centred grid; the page itself scrolls (works with Android Auto drag + fling) */
+html.home,body.home{overflow-x:hidden;overflow-y:auto;height:auto;min-height:100%;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+body.home .top{position:sticky;top:0;z-index:2;background:linear-gradient(#0b0f17 75%,rgba(11,15,23,0))}
+#clock{font-size:5vh;font-weight:700;opacity:.8}
+.grid{--tile:clamp(130px,min(34vh,44vw),250px);--gap:clamp(14px,3.2vh,28px);
+  display:grid;grid-template-columns:repeat(auto-fill,var(--tile));grid-auto-rows:var(--tile);
+  gap:var(--gap);justify-content:center;padding:1vh 3vw 6vh}
+.tile{width:var(--tile);aspect-ratio:1/1;border-radius:calc(var(--tile)*.13);display:flex;flex-direction:column;justify-content:flex-end;
+  padding:calc(var(--tile)*.1);text-decoration:none;color:#fff;position:relative;overflow:hidden;box-shadow:0 1vh 4vh rgba(0,0,0,.4)}
+.tile:active{transform:scale(.96)}
+.tile .ic{position:absolute;top:calc(var(--tile)*.09);inset-inline-start:calc(var(--tile)*.1);font-size:calc(var(--tile)*.36);line-height:1}
+.tile b{font-size:calc(var(--tile)*.13);font-weight:800;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile span{font-size:calc(var(--tile)*.075);opacity:.85;margin-top:calc(var(--tile)*.03);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .t1{background:linear-gradient(135deg,#e53950,#7a1430)}
 .t2{background:linear-gradient(135deg,#3a7bfd,#1a2f80)}
 .t3{background:linear-gradient(135deg,#f5a623,#9a4b00)}
 .t4{background:linear-gradient(135deg,#18b47b,#0b5a46)}
-.t4 b,.t4 span{direction:rtl}
-@media (orientation:portrait){.grid{grid-template-columns:1fr;grid-template-rows:repeat(4,1fr)}.tile .ic{font-size:9vh}}
+
