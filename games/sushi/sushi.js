@@ -31,8 +31,8 @@
   var clothId = localStorage.getItem(LS_CLOTH) || 'picnic';
   var diff = +localStorage.getItem(LS_DIFF) || 16;
   if (DIFFS.every(function (d) { return d.n !== diff; })) diff = 16;
-  var brush = +localStorage.getItem(LS_BRUSH) || 1;
-  if ([1, 5, 15].indexOf(brush) < 0) brush = 1;
+  var brush = +localStorage.getItem(LS_BRUSH) || 15;
+  if ([1, 5, 15].indexOf(brush) < 0) brush = 15;
   var customUrl = null, customBlob = null;
   var total = 0, left = 0, startedAt = 0, tick = null, won = false;
   var audioCtx = null;
@@ -41,7 +41,7 @@
   var undoStack = [];
   var sprites = [];
   var canvas, ctx, dpr = 1, viewW = 0, viewH = 0, anim = 0, crumbs = [];
-  var lastSize = 48, eatR = 24;
+  var lastSize = 72;
 
   function svg(inner) {
     return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 100" width="128" height="110">' + inner + '</svg>';
@@ -393,19 +393,13 @@
   }
 
   function pieceSizeFor(n, w, h) {
-    var coverage = n <= 24 ? 0.5 : n <= 50 ? 0.72 : n <= 100 ? 0.88 : 0.98;
+    /* Big pieces; stacking/overlap is expected, especially at high counts. */
     if (n < 1) n = 1;
-    var size = Math.sqrt((w * h * coverage) / n) * 1.2;
-    var minS = n >= 200 ? 22 : n >= 100 ? 26 : n >= 50 ? 32 : 40;
-    var maxS = Math.min(w, h) * (n <= 8 ? 0.28 : n <= 16 ? 0.22 : n <= 24 ? 0.18 : 0.16);
+    var size = Math.sqrt((w * h * 1.35) / n);
+    var minS = n >= 200 ? 48 : n >= 100 ? 56 : n >= 50 ? 64 : 80;
+    var maxS = Math.min(w, h) * (n <= 8 ? 0.38 : n <= 16 ? 0.32 : n <= 24 ? 0.28 : 0.24);
     size = Math.max(minS, Math.min(size, maxS));
     return size;
-  }
-  function eatRadiusFor(n, size) {
-    if (n >= 200) return size * 1.15;
-    if (n >= 100) return size * 1.0;
-    if (n >= 50) return size * 0.8;
-    return size * 0.42;
   }
 
   function paintHud() {
@@ -444,14 +438,12 @@
     var n = diff, w = viewW, h = viewH;
     var size = pieceSizeFor(n, w, h);
     lastSize = size;
-    eatR = eatRadiusFor(n, size);
     var cols = Math.max(1, Math.round(Math.sqrt(n * (w / h))));
     var rows = Math.ceil(n / cols);
     while (cols * rows < n) cols++;
     var cellW = w / cols, cellH = h / rows;
     if (n >= 50) size = Math.max(size, Math.min(cellW * 1.25, cellH * 1.25, Math.min(w, h) * 0.2));
     lastSize = size;
-    eatR = eatRadiusFor(n, size);
     var cells = [], i, j, tmp;
     for (i = 0; i < rows; i++) for (j = 0; j < cols; j++) cells.push([j, i]);
     for (i = cells.length - 1; i > 0; i--) {
@@ -505,9 +497,9 @@
     var room = MAX_PIECES - nNow;
     if (room <= 0) { showCap(); return; }
     var count = Math.min(brush, room);
-    var size = lastSize || pieceSizeFor(Math.max(nNow + count, 8), viewW, viewH);
-    /* When scattering onto a sparse table, keep a readable piece size. */
-    if (nNow + count < 50) size = Math.max(size, pieceSizeFor(Math.max(24, nNow + count), viewW, viewH));
+    var size = lastSize || pieceSizeFor(16, viewW, viewH);
+    /* Keep pieces large while scattering; they may stack. */
+    size = Math.max(size, pieceSizeFor(16, viewW, viewH));
     lastSize = size;
     var added = [], i, px, py, spread;
     spread = size * (count === 1 ? 0 : count <= 5 ? 1.1 : 1.8);
@@ -547,7 +539,7 @@
   function wipeAll() {
     pieces = [];
     undoStack = [];
-    lastSize = pieceSizeFor(24, viewW || 800, viewH || 400);
+    lastSize = pieceSizeFor(16, viewW || 800, viewH || 400);
     $('scatterHint').textContent = 'נגעו בשולחן כדי להוסיף סושי';
     resetRound();
     paint();
@@ -614,22 +606,24 @@
     return { x: src.clientX - r.left, y: src.clientY - r.top };
   }
 
+  function hitPiece(p, x, y) {
+    /* Axis-aligned test in the piece's rotated local space (sprite box). */
+    var dx = x - p.x, dy = y - p.y, c = Math.cos(-p.rot), s = Math.sin(-p.rot);
+    var lx = dx * c - dy * s, ly = dx * s + dy * c;
+    return Math.abs(lx) <= p.size * 0.5 && Math.abs(ly) <= p.size * 0.43;
+  }
   function eatAt(x, y) {
     if (won) return;
-    var n = 0, i, p, dx, dy, r2 = eatR * eatR;
-    var now = performance.now();
-    for (i = 0; i < pieces.length; i++) {
+    var i, p, hit = null, now = performance.now();
+    for (i = pieces.length - 1; i >= 0; i--) {
       p = pieces[i];
       if (p.eaten) continue;
-      dx = p.x - x; dy = p.y - y;
-      if (dx * dx + dy * dy <= r2) {
-        p.eaten = true;
-        p.eatT = now;
-        n++;
-        left--;
-      }
+      if (hitPiece(p, x, y)) { hit = p; break; }
     }
-    if (!n) return;
+    if (!hit) return;
+    hit.eaten = true;
+    hit.eatT = now;
+    left--;
     startClock();
     ensureAudio();
     eatSound();
@@ -678,7 +672,6 @@
     won = false; startedAt = 0;
     stopClock();
     $('win').classList.add('hidden');
-    eatR = eatRadiusFor(Math.max(alive, 1), lastSize || 40);
     paintHud();
     $('time').textContent = '0:00';
     requestAnimationFrame(function () { sizeCanvas(); paint(); });
@@ -755,10 +748,18 @@
 
   function enterScatter() {
     closeSettingsUi();
-    placeAuto();
     setMode('scatter');
-    $('scatterHint').textContent = 'נגעו בשולחן כדי להוסיף סושי';
-    requestAnimationFrame(function () { requestAnimationFrame(function () { sizeCanvas(); paint(); }); });
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        sizeCanvas();
+        pieces = [];
+        undoStack = [];
+        lastSize = pieceSizeFor(16, viewW || 800, viewH || 400);
+        $('scatterHint').textContent = 'נגעו בשולחן כדי להוסיף סושי';
+        resetRound();
+        paint();
+      });
+    });
   }
 
   $('setBtn').onclick = openSettings;
