@@ -1,14 +1,20 @@
 /* BioBeat Car Hub – סושי על השולחן.
-   כל נגיעה (onclick) אוכלת חתיכת סושי וחושפת את מפת השולחן.
+   ציור ב-canvas (עד מאות חתיכות). נגיעה אוכלת חתיכות ברדיוס.
+   מצב פיזור: הקשה על השולחן מוסיפה סושי לפני תחילת האכילה.
    תמונה מותאמת נשמרת במכשיר בלבד (IndexedDB), ולא נשלחת לשום מקום. */
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var LS_CLOTH = 'sushi-cloth', LS_DIFF = 'sushi-diff';
+  var LS_CLOTH = 'sushi-cloth', LS_DIFF = 'sushi-diff', LS_BRUSH = 'sushi-brush';
+  var MAX_PIECES = 400, SPRITE = 128;
   var DIFFS = [
-    { n: 8, label: 'קל · 8' },
-    { n: 16, label: 'בינוני · 16' },
-    { n: 24, label: 'קשה · 24' }
+    { n: 8, label: '8' },
+    { n: 16, label: '16' },
+    { n: 24, label: '24' },
+    { n: 50, label: '50' },
+    { n: 100, label: '100' },
+    { n: 200, label: '200' },
+    { n: 300, label: '300' }
   ];
   var PATS = [
     { id: 'picnic', name: 'משבצות' },
@@ -25,12 +31,20 @@
   var clothId = localStorage.getItem(LS_CLOTH) || 'picnic';
   var diff = +localStorage.getItem(LS_DIFF) || 16;
   if (DIFFS.every(function (d) { return d.n !== diff; })) diff = 16;
+  var brush = +localStorage.getItem(LS_BRUSH) || 1;
+  if ([1, 5, 15].indexOf(brush) < 0) brush = 1;
   var customUrl = null, customBlob = null;
   var total = 0, left = 0, startedAt = 0, tick = null, won = false;
   var audioCtx = null;
+  var mode = 'eat'; /* eat | scatter */
+  var pieces = []; /* {x,y,rot,size,kind,eaten,eatT} centers */
+  var undoStack = [];
+  var sprites = [];
+  var canvas, ctx, dpr = 1, viewW = 0, viewH = 0, anim = 0, crumbs = [];
+  var lastSize = 48, eatR = 24;
 
   function svg(inner) {
-    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 100" width="100%" height="100%" aria-hidden="true">' + inner + '</svg>';
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 100" width="128" height="110">' + inner + '</svg>';
   }
   function sh(cx, cy, rx, ry) {
     return '<ellipse cx="' + cx + '" cy="' + cy + '" rx="' + rx + '" ry="' + ry + '" fill="rgba(0,0,0,.28)"/>';
@@ -53,11 +67,7 @@
       '<path d="M40 47 Q60 53 80 47" fill="none" stroke="' + color + '" stroke-width="1.2" stroke-linecap="round" opacity=".8"/>';
   }
   function nigiri(top, fat, name) {
-    return { name: name, html: svg(
-      rice(60, 62, 40, 20) +
-      '<path d="M22 50 C28 30 92 30 98 50 C92 62 28 62 22 50Z" fill="' + top + '"/>' +
-      fatLines(fat)
-    ) };
+    return { name: name, html: svg(rice(60, 62, 40, 20) + '<path d="M22 50 C28 30 92 30 98 50 C92 62 28 62 22 50Z" fill="' + top + '"/>' + fatLines(fat)) };
   }
   function shrimp() {
     return { name: 'ניגירי שרימפס', html: svg(
@@ -124,9 +134,7 @@
     return { name: 'גונקן איקרה', html: svg(
       rice(60, 70, 28, 16) +
       '<rect x="30" y="36" width="60" height="38" rx="4" fill="#1b1d16"/>' +
-      '<rect x="33" y="36" width="54" height="22" rx="2" fill="none"/>' +
-      '<ellipse cx="60" cy="40" rx="26" ry="16" fill="#3a1208"/>' +
-      roe
+      '<ellipse cx="60" cy="40" rx="26" ry="16" fill="#3a1208"/>' + roe
     ) };
   }
   function onigiri() {
@@ -152,17 +160,14 @@
     nigiri('#ff7a45', '#ffd0b8', 'ניגירי סלמון'),
     nigiri('#c4302b', '#f0a8a0', 'ניגירי טונה'),
     nigiri('#f2a0b4', '#ffe0e8', 'ניגירי טונה שומנונית'),
-    shrimp(),
-    tamago(),
-    unagi(),
+    shrimp(), tamago(), unagi(),
     maki('#c4302b', 'מאקי טונה'),
     maki('#6db36a', 'מאקי מלפפון'),
     maki('#f0c84a', 'מאקי ביצה', '<circle cx="60" cy="52" r="5" fill="#f7f1e4"/>'),
     california(),
     sashimi('#ff7a45', '#ff8d5c', 'סשימי סלמון'),
     sashimi('#b01e24', '#d03a36', 'סשימי טונה'),
-    gunkan(),
-    onigiri()
+    gunkan(), onigiri()
   ];
 
   function pad(n) { return (n < 10 ? '0' : '') + n; }
@@ -179,7 +184,24 @@
     return m + ':' + pad(r) + ' דקות';
   }
   function rnd(a, b) { return a + Math.random() * (b - a); }
-  function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+  function pickI() { return Math.floor(Math.random() * MENU.length); }
+
+  function bakeSprites(done) {
+    var leftN = MENU.length;
+    MENU.forEach(function (item, i) {
+      var img = new Image();
+      img.onload = function () {
+        var c = document.createElement('canvas');
+        c.width = SPRITE;
+        c.height = Math.round(SPRITE * 0.86);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        sprites[i] = c;
+        if (--leftN === 0) done();
+      };
+      img.onerror = function () { sprites[i] = null; if (--leftN === 0) done(); };
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(item.html);
+    });
+  }
 
   function applyCloth() {
     var el = $('cloth');
@@ -196,7 +218,6 @@
     $('clearBtn').classList.toggle('hidden', !customUrl);
     syncCustomTile();
   }
-
   function syncCustomTile() {
     var box = $('patterns');
     if (!box) return;
@@ -255,31 +276,58 @@
     });
   }
 
-  function resizeImage(file, cb) {
-    var url = URL.createObjectURL(file);
-    var img = new Image();
-    img.onload = function () {
-      var max = 1600, w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
-      var scale = Math.min(1, max / Math.max(w, h));
+  function showMsg(text, ok) {
+    var el = $('pickMsg');
+    if (!text) { el.hidden = true; el.textContent = ''; return; }
+    el.hidden = false;
+    el.textContent = text;
+    el.className = 'msg' + (ok ? ' ok' : '');
+  }
+  function isImageFile(f) {
+    if (!f) return false;
+    if (f.type && /^image\//i.test(f.type)) return true;
+    return /\.(jpe?g|png|gif|webp|heic|heif|bmp|avif)$/i.test(f.name || '');
+  }
+  function decodeImage(file, ok, fail) {
+    var used = false;
+    function fromUrl() {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () { ok(img, function () { URL.revokeObjectURL(url); }); };
+      img.onerror = function () {
+        URL.revokeObjectURL(url);
+        fail('לא ניתן לקרוא את התמונה. אם זה HEIC, נסו לשמור כ-JPG או PNG.');
+      };
+      img.src = url;
+    }
+    if (window.createImageBitmap) {
+      used = true;
+      createImageBitmap(file).then(function (bmp) {
+        ok(bmp, function () { if (bmp.close) bmp.close(); });
+      }).catch(function () { fromUrl(); });
+    }
+    if (!used) fromUrl();
+  }
+  function resizeToBlob(src, cb, fail) {
+    try {
+      var w = src.naturalWidth || src.width, h = src.naturalHeight || src.height;
+      if (!w || !h) { fail('הקובץ אינו תמונה תקינה.'); return; }
+      var max = 1600, scale = Math.min(1, max / Math.max(w, h));
       var c = document.createElement('canvas');
       c.width = Math.max(1, Math.round(w * scale));
       c.height = Math.max(1, Math.round(h * scale));
-      var ctx = c.getContext('2d');
-      ctx.fillStyle = '#222';
-      ctx.fillRect(0, 0, c.width, c.height);
-      ctx.drawImage(img, 0, 0, c.width, c.height);
-      URL.revokeObjectURL(url);
+      var g = c.getContext('2d');
+      g.fillStyle = '#222';
+      g.fillRect(0, 0, c.width, c.height);
+      g.drawImage(src, 0, 0, c.width, c.height);
       c.toBlob(function (blob) {
-        cb(blob || file);
+        if (!blob) fail('לא הצלחנו לשמור את התמונה.');
+        else cb(blob);
       }, 'image/jpeg', 0.86);
-    };
-    img.onerror = function () {
-      URL.revokeObjectURL(url);
-      cb(file);
-    };
-    img.src = url;
+    } catch (e) {
+      fail('התמונה גדולה או בפורמט שאינו נתמך. נסו JPG או PNG.');
+    }
   }
-
   function useCustomBlob(blob) {
     if (customUrl) URL.revokeObjectURL(customUrl);
     customBlob = blob;
@@ -288,11 +336,10 @@
     localStorage.setItem(LS_CLOTH, 'custom');
     applyCloth();
   }
-
   function loadCustom() {
     return idbGet('customCloth').then(function (blob) {
       if (blob) useCustomBlob(blob);
-    }).catch(function () { /* no idb – ignore */ });
+    }).catch(function () {});
   }
 
   function ensureAudio() {
@@ -304,124 +351,300 @@
     return audioCtx;
   }
   function eatSound() {
-    var ctx = ensureAudio();
-    if (!ctx) return;
-    var t = ctx.currentTime, i, n = 2 * ctx.sampleRate * 0.09 | 0;
-    var buf = ctx.createBuffer(1, n, ctx.sampleRate);
+    var ctxA = ensureAudio();
+    if (!ctxA) return;
+    var t = ctxA.currentTime, i, n = 2 * ctxA.sampleRate * 0.09 | 0;
+    var buf = ctxA.createBuffer(1, n, ctxA.sampleRate);
     var d = buf.getChannelData(0);
     for (i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2);
-    var src = ctx.createBufferSource();
+    var src = ctxA.createBufferSource();
     src.buffer = buf;
-    var bp = ctx.createBiquadFilter();
+    var bp = ctxA.createBiquadFilter();
     bp.type = 'bandpass'; bp.frequency.value = 1400; bp.Q.value = 0.8;
-    var g = ctx.createGain();
+    var g = ctxA.createGain();
     g.gain.setValueAtTime(0.55, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
-    src.connect(bp); bp.connect(g); g.connect(ctx.destination);
+    src.connect(bp); bp.connect(g); g.connect(ctxA.destination);
     src.start(t);
-    var osc = ctx.createOscillator();
-    var g2 = ctx.createGain();
+    var osc = ctxA.createOscillator();
+    var g2 = ctxA.createGain();
     osc.type = 'sine'; osc.frequency.setValueAtTime(180, t);
     osc.frequency.exponentialRampToValueAtTime(70, t + 0.1);
     g2.gain.setValueAtTime(0.2, t);
     g2.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
-    osc.connect(g2); g2.connect(ctx.destination);
+    osc.connect(g2); g2.connect(ctxA.destination);
     osc.start(t); osc.stop(t + 0.12);
   }
 
-  function crumbs(x, y) {
-    var box = $('pieces');
-    var i, s;
-    for (i = 0; i < 6; i++) {
-      s = document.createElement('span');
-      s.className = 'crumb';
-      s.style.left = x + 'px';
-      s.style.top = y + 'px';
-      s.style.background = i % 2 ? '#f7f1e4' : '#e07a4a';
-      s.style.setProperty('--cx', rnd(-28, 28) + 'px');
-      s.style.setProperty('--cy', rnd(-36, 10) + 'px');
-      box.appendChild(s);
-      (function (el) { setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 520); })(s);
+  function sizeCanvas() {
+    canvas = $('board');
+    if (!canvas) return false;
+    var r = canvas.getBoundingClientRect();
+    viewW = r.width; viewH = r.height;
+    if (viewW < 20 || viewH < 20) return false;
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    var pw = Math.round(viewW * dpr), ph = Math.round(viewH * dpr);
+    if (canvas.width !== pw || canvas.height !== ph) {
+      canvas.width = pw; canvas.height = ph;
     }
+    ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return true;
+  }
+
+  function pieceSizeFor(n, w, h) {
+    var coverage = n <= 24 ? 0.5 : n <= 50 ? 0.72 : n <= 100 ? 0.88 : 0.98;
+    if (n < 1) n = 1;
+    var size = Math.sqrt((w * h * coverage) / n) * 1.2;
+    var minS = n >= 200 ? 22 : n >= 100 ? 26 : n >= 50 ? 32 : 40;
+    var maxS = Math.min(w, h) * (n <= 8 ? 0.28 : n <= 16 ? 0.22 : n <= 24 ? 0.18 : 0.16);
+    size = Math.max(minS, Math.min(size, maxS));
+    return size;
+  }
+  function eatRadiusFor(n, size) {
+    if (n >= 200) return size * 1.15;
+    if (n >= 100) return size * 1.0;
+    if (n >= 50) return size * 0.8;
+    return size * 0.42;
   }
 
   function paintHud() {
-    $('count').textContent = (total - left) + ' מתוך ' + total;
-    if (!startedAt) $('time').textContent = '0:00';
+    if (mode === 'scatter') {
+      $('count').textContent = pieces.length + ' חתיכות';
+      $('time').textContent = 'פיזור';
+    } else {
+      $('count').textContent = (total - left) + ' מתוך ' + total;
+      if (!startedAt) $('time').textContent = '0:00';
+    }
   }
   function startClock() {
     if (startedAt) return;
     startedAt = Date.now();
     tick = setInterval(function () {
-      if (!won) $('time').textContent = fmt(Date.now() - startedAt);
+      if (!won && mode === 'eat') $('time').textContent = fmt(Date.now() - startedAt);
     }, 200);
   }
   function stopClock() {
     if (tick) { clearInterval(tick); tick = null; }
   }
 
-  function placePieces() {
-    var box = $('pieces');
-    box.innerHTML = '';
-    var w = box.clientWidth, h = box.clientHeight;
-    if (w < 40 || h < 40) return;
-    var n = diff, size = Math.max(72, Math.min(w, h) * (n <= 8 ? 0.26 : n <= 16 ? 0.2 : 0.165));
-    if (n >= 24) size = Math.max(64, size);
-    var cols = Math.max(2, Math.round(Math.sqrt(n * (w / h))));
+  function makePiece(x, y, size, kind) {
+    return {
+      x: x, y: y,
+      rot: rnd(-26, 26) * Math.PI / 180,
+      size: size,
+      kind: kind == null ? pickI() : kind,
+      eaten: false,
+      eatT: 0
+    };
+  }
+
+  function placeAuto() {
+    if (!sizeCanvas()) return;
+    var n = diff, w = viewW, h = viewH;
+    var size = pieceSizeFor(n, w, h);
+    lastSize = size;
+    eatR = eatRadiusFor(n, size);
+    var cols = Math.max(1, Math.round(Math.sqrt(n * (w / h))));
     var rows = Math.ceil(n / cols);
     while (cols * rows < n) cols++;
     var cellW = w / cols, cellH = h / rows;
-    size = Math.min(size, cellW * 0.9, cellH * 0.9);
-    size = Math.max(58, size);
-    var cells = [], i, j, x, y, rot, el, item, tmp, maxJx, maxJy;
+    if (n >= 50) size = Math.max(size, Math.min(cellW * 1.25, cellH * 1.25, Math.min(w, h) * 0.2));
+    lastSize = size;
+    eatR = eatRadiusFor(n, size);
+    var cells = [], i, j, tmp;
     for (i = 0; i < rows; i++) for (j = 0; j < cols; j++) cells.push([j, i]);
     for (i = cells.length - 1; i > 0; i--) {
       j = Math.floor(Math.random() * (i + 1));
       tmp = cells[i]; cells[i] = cells[j]; cells[j] = tmp;
     }
+    pieces = [];
     for (i = 0; i < n; i++) {
-      maxJx = Math.max(0, cellW - size - 8);
-      maxJy = Math.max(0, cellH - size * 0.86 - 8);
-      x = cells[i][0] * cellW + 4 + rnd(0, maxJx);
-      y = cells[i][1] * cellH + 4 + rnd(0, maxJy);
-      rot = rnd(-26, 26);
-      item = pick(MENU);
-      el = document.createElement('button');
-      el.type = 'button';
-      el.className = 'piece';
-      el.setAttribute('aria-label', item.name);
-      el.style.left = x + 'px';
-      el.style.top = y + 'px';
-      el.style.width = size + 'px';
-      el.style.height = size * 0.86 + 'px';
-      el.style.zIndex = String(10 + i);
-      el.style.setProperty('--rot', rot.toFixed(1) + 'deg');
-      el.innerHTML = '<span class="art">' + item.html + '</span>';
-      el.onclick = onEat;
-      box.appendChild(el);
+      var jitter = n >= 50 ? 0.35 : 0.5;
+      var x = (cells[i][0] + 0.5) * cellW + rnd(-cellW * jitter, cellW * jitter);
+      var y = (cells[i][1] + 0.5) * cellH + rnd(-cellH * jitter, cellH * jitter);
+      x = Math.max(size * 0.35, Math.min(w - size * 0.35, x));
+      y = Math.max(size * 0.35, Math.min(h - size * 0.35, y));
+      pieces.push(makePiece(x, y, size, null));
     }
-    total = n; left = n; won = false; startedAt = 0;
-    stopClock();
-    $('win').classList.add('hidden');
-    paintHud();
-    $('time').textContent = '0:00';
+    undoStack = [];
+    resetRound();
+    paint();
   }
 
-  function onEat(ev) {
-    var el = ev.currentTarget;
-    if (!el || el.classList.contains('eaten') || won) return;
-    ev.preventDefault();
+  function resetRound() {
+    won = false; startedAt = 0;
+    stopClock();
+    crumbs = [];
+    var i, alive = 0;
+    for (i = 0; i < pieces.length; i++) {
+      pieces[i].eaten = false;
+      pieces[i].eatT = 0;
+      alive++;
+    }
+    total = alive; left = alive;
+    $('win').classList.add('hidden');
+    paintHud();
+    if (mode === 'eat') $('time').textContent = '0:00';
+  }
+
+  function setMode(next) {
+    mode = next;
+    document.documentElement.classList.toggle('scatter', next === 'scatter');
+    document.body.classList.toggle('scatter', next === 'scatter');
+    $('scatterBar').classList.toggle('hidden', next !== 'scatter');
+    $('againTop').textContent = next === 'scatter' ? 'התחל לאכול' : 'שוב';
+    paintHud();
+    sizeCanvas();
+    paint();
+  }
+
+  function addBrush(x, y) {
+    if (!sizeCanvas()) return;
+    var nNow = pieces.length;
+    var room = MAX_PIECES - nNow;
+    if (room <= 0) { showCap(); return; }
+    var count = Math.min(brush, room);
+    var size = lastSize || pieceSizeFor(Math.max(nNow + count, 8), viewW, viewH);
+    /* When scattering onto a sparse table, keep a readable piece size. */
+    if (nNow + count < 50) size = Math.max(size, pieceSizeFor(Math.max(24, nNow + count), viewW, viewH));
+    lastSize = size;
+    var added = [], i, px, py, spread;
+    spread = size * (count === 1 ? 0 : count <= 5 ? 1.1 : 1.8);
+    for (i = 0; i < count; i++) {
+      if (count === 1) { px = x; py = y; }
+      else {
+        var a = rnd(0, Math.PI * 2), r = Math.sqrt(Math.random()) * spread;
+        px = x + Math.cos(a) * r;
+        py = y + Math.sin(a) * r;
+      }
+      px = Math.max(size * 0.3, Math.min(viewW - size * 0.3, px));
+      py = Math.max(size * 0.3, Math.min(viewH - size * 0.3, py));
+      var p = makePiece(px, py, size, null);
+      pieces.push(p);
+      added.push(p);
+    }
+    undoStack.push(added);
+    if (pieces.length >= MAX_PIECES) showCap();
+    resetRound();
+    paint();
+  }
+  function showCap() {
+    $('scatterHint').textContent = 'הגעת למקסימום (' + MAX_PIECES + ')';
+  }
+  function undoPlace() {
+    var last = undoStack.pop();
+    if (!last || !last.length) return;
+    var i, j;
+    for (i = 0; i < last.length; i++) {
+      j = pieces.indexOf(last[i]);
+      if (j >= 0) pieces.splice(j, 1);
+    }
+    $('scatterHint').textContent = 'נגעו בשולחן כדי להוסיף סושי';
+    resetRound();
+    paint();
+  }
+  function wipeAll() {
+    pieces = [];
+    undoStack = [];
+    lastSize = pieceSizeFor(24, viewW || 800, viewH || 400);
+    $('scatterHint').textContent = 'נגעו בשולחן כדי להוסיף סושי';
+    resetRound();
+    paint();
+  }
+
+  function paint() {
+    if (!ctx && !sizeCanvas()) return;
+    ctx.clearRect(0, 0, viewW, viewH);
+    var i, p, spr, sc, alpha, now = performance.now();
+    for (i = 0; i < pieces.length; i++) {
+      p = pieces[i];
+      spr = sprites[p.kind];
+      sc = 1; alpha = 1;
+      if (p.eaten) {
+        var k = Math.min(1, (now - p.eatT) / 380);
+        sc = k < 0.35 ? 1 + k * 0.5 : 1.18 * (1 - (k - 0.35) / 0.65) * 0.85 + 0.15 * (1 - (k - 0.35) / 0.65);
+        if (k >= 0.35) sc = 1.18 * (1 - (k - 0.35) / 0.65);
+        if (sc < 0.12) sc = 0.12;
+        alpha = 1 - k;
+        if (k >= 1) continue;
+      }
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot + (p.eaten ? 0.4 : 0));
+      ctx.globalAlpha = alpha;
+      ctx.scale(sc, sc);
+      var hw = p.size / 2, hh = p.size * 0.43;
+      if (spr) ctx.drawImage(spr, -hw, -hh, p.size, p.size * 0.86);
+      else {
+        ctx.fillStyle = '#f7f1e4';
+        ctx.beginPath(); ctx.ellipse(0, 0, hw * 0.8, hh * 0.8, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    }
+    for (i = crumbs.length - 1; i >= 0; i--) {
+      var c = crumbs[i];
+      var t = (now - c.t) / 500;
+      if (t >= 1) { crumbs.splice(i, 1); continue; }
+      ctx.globalAlpha = 1 - t;
+      ctx.fillStyle = c.col;
+      ctx.beginPath();
+      ctx.arc(c.x + c.dx * t, c.y + c.dy * t, c.r * (1 - t * 0.7), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+  }
+  function needAnim() {
+    var i;
+    for (i = 0; i < pieces.length; i++) if (pieces[i].eaten && performance.now() - pieces[i].eatT < 400) return true;
+    return crumbs.length > 0;
+  }
+  function tickAnim() {
+    anim = 0;
+    paint();
+    if (needAnim()) anim = requestAnimationFrame(tickAnim);
+  }
+  function kickAnim() {
+    if (!anim) anim = requestAnimationFrame(tickAnim);
+  }
+
+  function canvasXY(ev) {
+    var r = canvas.getBoundingClientRect();
+    var src = ev.changedTouches && ev.changedTouches[0] ? ev.changedTouches[0] : ev;
+    return { x: src.clientX - r.left, y: src.clientY - r.top };
+  }
+
+  function eatAt(x, y) {
+    if (won) return;
+    var n = 0, i, p, dx, dy, r2 = eatR * eatR;
+    var now = performance.now();
+    for (i = 0; i < pieces.length; i++) {
+      p = pieces[i];
+      if (p.eaten) continue;
+      dx = p.x - x; dy = p.y - y;
+      if (dx * dx + dy * dy <= r2) {
+        p.eaten = true;
+        p.eatT = now;
+        n++;
+        left--;
+      }
+    }
+    if (!n) return;
     startClock();
     ensureAudio();
     eatSound();
     try { if (navigator.vibrate) navigator.vibrate(18); } catch (e) {}
-    var r = el.getBoundingClientRect();
-    var box = $('pieces').getBoundingClientRect();
-    crumbs(r.left + r.width / 2 - box.left, r.top + r.height / 2 - box.top);
-    el.classList.add('eaten');
-    left--;
+    var k;
+    for (k = 0; k < 6; k++) {
+      crumbs.push({
+        x: x, y: y, t: now,
+        dx: rnd(-30, 30), dy: rnd(-36, 12),
+        r: rnd(2, 4.5),
+        col: k % 2 ? '#f7f1e4' : '#e07a4a'
+      });
+    }
     paintHud();
-    setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 400);
+    kickAnim();
     if (left <= 0) setTimeout(win, 420);
   }
 
@@ -429,15 +652,43 @@
     if (won) return;
     won = true;
     stopClock();
-    var ms = Date.now() - startedAt;
+    var ms = startedAt ? Date.now() - startedAt : 0;
     $('time').textContent = fmt(ms);
     $('winTime').textContent = fmtHe(ms);
     $('win').classList.remove('hidden');
   }
 
-  function restart() {
+  function onBoard(ev) {
+    ev.preventDefault();
+    var pt = canvasXY(ev);
+    if (mode === 'scatter') addBrush(pt.x, pt.y);
+    else eatAt(pt.x, pt.y);
+  }
+
+  function startEating() {
+    closeSettingsUi();
+    setMode('eat');
+    var i, alive = 0;
+    for (i = 0; i < pieces.length; i++) {
+      pieces[i].eaten = false;
+      pieces[i].eatT = 0;
+      alive++;
+    }
+    total = alive; left = alive;
+    won = false; startedAt = 0;
+    stopClock();
     $('win').classList.add('hidden');
-    placePieces();
+    eatR = eatRadiusFor(Math.max(alive, 1), lastSize || 40);
+    paintHud();
+    $('time').textContent = '0:00';
+    requestAnimationFrame(function () { sizeCanvas(); paint(); });
+  }
+
+  function restart() {
+    if (mode === 'scatter') { startEating(); return; }
+    closeSettingsUi();
+    setMode('eat');
+    placeAuto();
   }
 
   function addPatBtn(box, id, name, className, bg) {
@@ -492,37 +743,72 @@
     document.documentElement.classList.add('set');
     document.body.classList.add('set');
     $('settings').classList.remove('hidden');
-    $('stage').classList.add('hidden');
     $('win').classList.add('hidden');
     highlightPat();
-    $('againTop').textContent = 'התחל';
-    $('againTop').onclick = closeSettings;
   }
-  function closeSettings() {
+  function closeSettingsUi() {
     document.documentElement.classList.remove('set');
     document.body.classList.remove('set');
     $('settings').classList.add('hidden');
-    $('stage').classList.remove('hidden');
     applyCloth();
-    $('againTop').textContent = 'שוב';
-    $('againTop').onclick = restart;
-    requestAnimationFrame(function () { requestAnimationFrame(restart); });
+  }
+
+  function enterScatter() {
+    closeSettingsUi();
+    placeAuto();
+    setMode('scatter');
+    $('scatterHint').textContent = 'נגעו בשולחן כדי להוסיף סושי';
+    requestAnimationFrame(function () { requestAnimationFrame(function () { sizeCanvas(); paint(); }); });
   }
 
   $('setBtn').onclick = openSettings;
-  $('closeSet').onclick = closeSettings;
+  $('closeSet').onclick = function () {
+    closeSettingsUi();
+    setMode('eat');
+    requestAnimationFrame(function () { requestAnimationFrame(function () { placeAuto(); }); });
+  };
+  $('scatterBtn').onclick = enterScatter;
   $('againTop').onclick = restart;
   $('againWin').onclick = restart;
-  $('pickBtn').onclick = function () { $('file').click(); };
-  $('file').onchange = function () {
+  $('startEat').onclick = startEating;
+  $('undoBtn').onclick = undoPlace;
+  $('wipeBtn').onclick = wipeAll;
+
+  var brushBtns = document.querySelectorAll('#brushes .btn');
+  function paintBrush() {
+    for (var i = 0; i < brushBtns.length; i++) {
+      brushBtns[i].classList.toggle('sel', +brushBtns[i].dataset.brush === brush);
+    }
+  }
+  for (var bi = 0; bi < brushBtns.length; bi++) {
+    brushBtns[bi].onclick = (function (n) {
+      return function () {
+        brush = n;
+        localStorage.setItem(LS_BRUSH, String(n));
+        paintBrush();
+      };
+    })(+brushBtns[bi].dataset.brush);
+  }
+  paintBrush();
+
+  $('file').addEventListener('change', function () {
     var f = $('file').files && $('file').files[0];
     $('file').value = '';
-    if (!f || !/^image\//.test(f.type) && !f.type) return;
-    resizeImage(f, function (blob) {
-      useCustomBlob(blob);
-      idbSet('customCloth', blob).catch(function () { /* still used this session */ });
-    });
-  };
+    if (!f) return;
+    if (!isImageFile(f)) { showMsg('נא לבחור קובץ תמונה (JPG, PNG, WebP או דומה).'); return; }
+    showMsg('טוען תמונה…', true);
+    decodeImage(f, function (img, release) {
+      resizeToBlob(img, function (blob) {
+        if (release) release();
+        useCustomBlob(blob);
+        idbSet('customCloth', blob).then(function () {
+          showMsg('התמונה נשמרה במכשיר בלבד.', true);
+        }).catch(function () {
+          showMsg('התמונה מוצגת עכשיו, אך לא נשמרה לאחסון המכשיר.', false);
+        });
+      }, function (err) { if (release) release(); showMsg(err); });
+    }, function (err) { showMsg(err); });
+  });
   $('clearBtn').onclick = function () {
     if (customUrl) URL.revokeObjectURL(customUrl);
     customUrl = null; customBlob = null;
@@ -530,18 +816,41 @@
     localStorage.setItem(LS_CLOTH, 'picnic');
     idbDel('customCloth').catch(function () {});
     applyCloth();
+    showMsg('התמונה הוסרה. חזרנו למפת המשבצות.', true);
   };
 
+  canvas = $('board');
+  var lastTouchAt = 0;
+  canvas.addEventListener('touchend', function (e) {
+    if (!(e.changedTouches && e.changedTouches.length)) return;
+    lastTouchAt = Date.now();
+    e.preventDefault();
+    onBoard(e);
+  }, { passive: false });
+  canvas.addEventListener('click', function (e) {
+    if (Date.now() - lastTouchAt < 700) return; /* already handled by touchend */
+    onBoard(e);
+  });
+
   window.addEventListener('resize', function () {
-    if (document.body.classList.contains('set') || won) return;
-    if (left === total && !startedAt) placePieces();
+    if (document.body.classList.contains('set')) return;
+    sizeCanvas();
+    if (mode === 'eat' && left === total && !startedAt && pieces.length && !won) {
+      /* keep current layout; just repaint at new size (positions are in css pixels) */
+    }
+    paint();
   });
 
   buildSettings();
   applyCloth();
-  loadCustom().then(function () {
-    applyCloth();
-    placePieces();
-  }).catch(function () { placePieces(); });
-  requestAnimationFrame(function () { requestAnimationFrame(placePieces); });
+  bakeSprites(function () {
+    loadCustom().then(function () {
+      applyCloth();
+      sizeCanvas();
+      placeAuto();
+    }).catch(function () {
+      sizeCanvas();
+      placeAuto();
+    });
+  });
 })();

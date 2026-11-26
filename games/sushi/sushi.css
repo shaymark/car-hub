@@ -1,31 +1,28 @@
 /* BioBeat Car Hub – סושי על השולחן.
    גלילת עמוד שלם רק במסך ההגדרות (בלי קופסאות גלילה פנימיות). במשחק: בלי גלילה. */
-html.sushi,body.sushi{height:100%;overflow:hidden;background:#16110d;touch-action:manipulation}
-html.sushi.set,body.sushi.set{overflow-x:hidden;overflow-y:auto;height:auto;min-height:100%;-webkit-overflow-scrolling:touch;touch-action:pan-y;scrollbar-width:none}
+html.sushi,body.sushi{height:100%;overflow:hidden;background:#16110d;touch-action:manipulation;display:flex;flex-direction:column}
+html.sushi.set,body.sushi.set{overflow-x:hidden;overflow-y:auto;height:auto;min-height:100%;display:block;-webkit-overflow-scrolling:touch;touch-action:pan-y;scrollbar-width:none}
 html.sushi.set::-webkit-scrollbar{display:none}
 body.sushi .top{flex-shrink:0;background:#0b0f17;position:relative;z-index:5}
 body.sushi.set .top{position:sticky;top:0}
 .top h1,.top .btn,.chip{white-space:nowrap}
 .chip{font-size:3.4vh;font-weight:800;padding:1.1vh 2.2vh;border-radius:3vh;background:#1c2433;font-variant-numeric:tabular-nums}
-#stage{height:87vh;padding:1.2vh 2vw 2.2vh;display:flex;align-items:stretch;justify-content:center}
+#scatterBar{flex-shrink:0;display:flex;align-items:center;gap:1.2vh;padding:0 1.6vw 1vh;flex-wrap:wrap;background:#0b0f17;z-index:5}
+#scatterBar.hidden{display:none !important}
+#scatterBar .btn{font-size:3.2vh;padding:1.2vh 2vh;min-height:8vh}
+#scatterBar .btn.go{min-height:8.4vh}
+#scatterBar .btn.sel{background:#c62828}
+.brushes{display:flex;align-items:center;gap:.8vh}
+.blbl{font-size:2.6vh;font-weight:700;opacity:.8}
+.hintline{font-size:2.6vh;font-weight:700;opacity:.8}
+#stage{flex:1;min-height:0;padding:1.2vh 2vw 2.2vh;display:flex;align-items:stretch;justify-content:center}
+html.sushi.set #stage,body.sushi.set #stage{display:none}
 #table{position:relative;flex:1;max-width:1400px;background:
   radial-gradient(120% 80% at 50% 0%,#8a5a30 0%,#5a3318 55%,#3d2210 100%);
   border-radius:2.2vh;box-shadow:0 1.6vh 4.5vh rgba(0,0,0,.55),inset 0 0 0 1.35vh #2a160c,inset 0 0 0 1.7vh #7a4e28;
   overflow:hidden}
 #cloth{position:absolute;inset:1.75vh;border-radius:1vh;box-shadow:inset 0 0 5vh rgba(0,0,0,.28);background-position:center;background-repeat:repeat}
-#pieces{position:absolute;inset:1.75vh}
-.piece{position:absolute;border:0;padding:0;background:transparent;cursor:pointer;transform-origin:center center}
-.piece:active:not(.eaten){filter:brightness(1.08)}
-.piece .art{width:100%;height:100%;transform:rotate(var(--rot,0deg));transform-origin:center;pointer-events:none;display:block}
-.piece.eaten{pointer-events:none}
-.piece.eaten .art{animation:eat .38s ease-in forwards}
-@keyframes eat{
-  0%{transform:rotate(var(--rot,0deg)) scale(1);opacity:1;filter:blur(0)}
-  35%{transform:rotate(calc(var(--rot,0deg) + 12deg)) scale(1.18);opacity:1}
-  100%{transform:rotate(calc(var(--rot,0deg) + 28deg)) scale(.15) translateY(-18%);opacity:0;filter:blur(2px)}
-}
-.crumb{position:absolute;width:1.1vh;height:1.1vh;border-radius:50%;background:#f3e6c8;pointer-events:none;z-index:3;animation:crumb .5s ease-out forwards}
-@keyframes crumb{to{transform:translate(var(--cx),var(--cy)) scale(.2);opacity:0}}
+#board{position:absolute;inset:1.75vh;width:calc(100% - 3.5vh);height:calc(100% - 3.5vh);touch-action:manipulation;cursor:pointer}
 
 /* Built-in tablecloths */
 .pat-picnic{background-color:#f4efe6;background-image:repeating-conic-gradient(#c62828 0% 25%,#f4efe6 0% 50%);background-size:6.4vh 6.4vh}
@@ -49,8 +46,13 @@ body.sushi.set .top{position:sticky;top:0}
 .row{display:flex;gap:1.6vh;align-items:center;flex-wrap:wrap;margin:2vh 0}
 .row.end{margin-top:3vh}
 .hint{font-size:2.6vh;opacity:.75;font-weight:600;line-height:1.35;max-width:90vw;margin:.4vh 0 1vh}
-.diffs{display:flex;gap:1.6vh;flex-wrap:wrap}
-.diffs .btn{min-width:22vh}
+.diffs{display:flex;gap:1.2vh;flex-wrap:wrap}
+.diffs .btn{min-width:12vh}
+.pickwrap{position:relative;display:inline-flex;align-items:center;justify-content:center;overflow:hidden}
+.pickwrap input[type=file]{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;font-size:16px}
+.msg{font-size:2.8vh;font-weight:700;margin:.4vh 0;color:#ffd5da}
+.msg.ok{color:#b8f0c8}
+.msg[hidden]{display:none !important}
 .diffs .btn.sel,.btn.go{background:#c62828}
 .btn.go{font-size:4.2vh;padding:1.8vh 5vh;min-height:10vh}
 #win{position:fixed;inset:0;background:rgba(8,6,4,.48);display:flex;align-items:center;justify-content:center;z-index:12;padding:3vh}
@@ -62,10 +64,14 @@ body.sushi.set .top{position:sticky;top:0}
 .winbox b{font-variant-numeric:tabular-nums}
 
 
-.row.tools{justify-content:space-between;align-items:center;margin-top:1.2vh;margin-bottom:2vh}
+.row.tools{justify-content:flex-start;align-items:center;margin-top:1.2vh;margin-bottom:2vh;flex-wrap:wrap}
 .row.tools .diffs{margin:0}
 .psw.pat-custom{background-size:cover;background-repeat:no-repeat;background-position:center}
 @media (max-height:550px){
+  #scatterBar{gap:.8vh;padding:0 1.2vw .6vh}
+  #scatterBar .btn{font-size:2.8vh;padding:1vh 1.6vh;min-height:7.2vh}
+  .hintline,.blbl{font-size:2.2vh}
+
   #settings{padding:.2vh 2vw 2vh}
   #settings h2{font-size:3.4vh;margin:.7vh 0 .6vh}
   .patterns{gap:1vh;grid-template-columns:repeat(auto-fill,minmax(11.5vh,1fr))}
@@ -85,4 +91,6 @@ body.sushi.set .top{position:sticky;top:0}
 }
 @media (max-width:700px){
   .top h1{display:none}
+  #scatterHint{display:none}
 }
+

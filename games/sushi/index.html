@@ -11,25 +11,41 @@
   <button class="btn" id="setBtn">הגדרות</button>
   <button class="btn" id="againTop">שוב</button>
 </div>
+<div id="scatterBar" class="hidden">
+  <div id="scatterHint" class="hintline">נגעו בשולחן כדי להוסיף סושי</div>
+  <div class="brushes" id="brushes">
+    <span class="blbl">מברשת</span>
+    <button type="button" class="btn sel" data-brush="1">1</button>
+    <button type="button" class="btn" data-brush="5">5</button>
+    <button type="button" class="btn" data-brush="15">15</button>
+  </div>
+  <button type="button" class="btn" id="undoBtn">בטל</button>
+  <button type="button" class="btn" id="wipeBtn">נקה</button>
+  <button type="button" class="btn go" id="startEat">התחל לאכול</button>
+</div>
 <div id="stage">
   <div id="table">
     <div id="cloth" aria-hidden="true"></div>
-    <div id="pieces"></div>
+    <canvas id="board" aria-label="שולחן הסושי"></canvas>
   </div>
 </div>
 <section id="settings" class="hidden">
   <h2>מפת השולחן</h2>
   <div id="patterns" class="patterns"></div>
   <div class="row">
-    <button class="btn" id="pickBtn">📷 בחר תמונה</button>
-    <button class="btn hidden" id="clearBtn">הסר תמונה</button>
-    <input id="file" type="file" accept="image/*" hidden>
+    <label class="btn pickwrap" id="pickBtn">📷 בחר תמונה
+      <input id="file" type="file" accept="image/*,image/heic,image/heif,.heic,.heif,.jpg,.jpeg,.png,.webp,.gif">
+    </label>
+    <button type="button" class="btn hidden" id="clearBtn">הסר תמונה</button>
   </div>
-  <p class="hint">בחירת תמונה מהמכשיר עובדת בטלפון, לא במסך הרכב. הדגמים המוכנים עובדים בכל מקום. התמונה נשמרת במכשיר בלבד ולא נשלחת לשום מקום.</p>
-  <h2>רמת קושי</h2>
+  <p id="pickMsg" class="msg" hidden></p>
+  <p class="hint">כדי שהתמונה תופיע גם ברכב, בחרו אותה מתוך אפליקציית BioBeat Pulse בטלפון (גרסה 2.4 ומעלה) — לא מ-Chrome ולא ממסך הרכב. לרכב ולאפליקציה יש אחסון משותף; ל-Chrome יש אחסון נפרד. במסך הרכב אי אפשר לפתוח את בוחר הקבצים. התמונה נשמרת במכשיר בלבד ולא נשלחת לשום מקום.</p>
+  <h2>כמה סושי לפזר אוטומטית</h2>
+  <div id="diffs" class="diffs"></div>
+  <p class="hint">ברמות הגבוהות החתיכות קטנות וצפופות, ונגיעה אוכלת כמה חתיכות יחד. אפשר גם לפזר עוד ביד לפני שמתחילים.</p>
   <div class="row tools">
-    <div id="diffs" class="diffs"></div>
-    <button class="btn go" id="closeSet">התחל</button>
+    <button type="button" class="btn" id="scatterBtn">פזר סושי</button>
+    <button type="button" class="btn go" id="closeSet">התחל לאכול</button>
   </div>
 </section>
 <div id="win" class="hidden" role="dialog" aria-labelledby="winTitle">
