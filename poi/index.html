@@ -15,14 +15,18 @@
   <section id="idle">
     <div class="radar"><div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div><div id="arrow">➤</div></div>
     <div class="idletext">
-      <div class="lbl">הנקודה הקרובה</div>
-      <div id="nearName" class="big">—</div>
-      <div id="nearDist" class="dist">—</div>
+      <button type="button" id="nearOpen" class="nearopen">
+        <div class="lbl">הנקודה הקרובה</div>
+        <div id="nearName" class="big">—</div>
+        <div id="nearDist" class="dist">—</div>
+        <div class="openlbl">הצג פרטים</div>
+      </button>
       <div id="nearMore" class="more"></div>
-      <div class="hint">כרטיס יופיע מעצמו כשתיכנס לרדיוס 200 מ' מנקודה. בלי לגעת.</div>
+      <div class="hint">לחצו על נקודה כדי לראות את הפרטים שלה כבר עכשיו. כרטיס יופיע גם מעצמו בתוך 200 מ'.</div>
     </div>
   </section>
   <section id="card" class="hidden" aria-live="polite">
+    <button type="button" class="btn close hidden" id="cardClose">◀ חזרה</button>
     <div class="pic"><img id="cImg" alt=""><div id="cKind" class="kind"></div></div>
     <div class="body">
       <div class="ttl"><span id="cName"></span></div>

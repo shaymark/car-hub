@@ -8,6 +8,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var fix = null, source = null, lastNative = 0, active = null, shownAt = 0, outside = 0;
   var preloaded = {}, sim = null, simX = 1, playingId = null, playingKind = null, playingName = '';
+  var pinned = null; // user opened a point that is still far away
   var LOG = [];
   var autoVoice = localStorage.getItem('poiAutoVoice') === '1';
 
@@ -87,7 +88,15 @@
     list.slice(0, 3).forEach(function (p) { if (p._d < 1500 && !preloaded[p.id]) { preloaded[p.id] = 1; new Image().src = p.img; } });
 
     var now = Date.now();
-    if (active) {
+    if (pinned && active) {
+      var dA = dist(f.lat, f.lon, active.lat, active.lon);
+      $('cDist').textContent = 'במרחק ' + fmt(dA);
+      // arriving at a point ends the preview and follows the live 200 m card
+      if (accOk && best && bestD <= ENTER_M) {
+        if (best === active) { pinned = null; paintClose(); }
+        else if (now - shownAt > MIN_SHOW_MS) showCard(best);
+      }
+    } else if (active) {
       var dA = dist(f.lat, f.lon, active.lat, active.lon);
       if (dA > EXIT_M) {
         if (++outside >= 2 || dA > EXIT_M * 2) hideCard();      // two readings outside = really left
@@ -104,35 +113,63 @@
     if (!best) return;
     $('nearName').textContent = best.k + ' ' + best.n;
     $('nearDist').textContent = fmt(d);
+    $('nearOpen').onclick = function () { openPreview(best); };
     var b = bearing(fix.lat, fix.lon, best.lat, best.lon);
     var rel = fix.heading != null && !isNaN(fix.heading) ? b - fix.heading : b;
     $('arrow').style.transform = 'rotate(' + (rel - 90) + 'deg)';   // ➤ points east by default
     var near5 = 0; list.forEach(function (p) { if (p._d < 5000) near5++; });
-    var next = list.slice(1, 3).map(function (p) { return p.n + ' · ' + fmt(p._d); }).join('<br>');
-    $('nearMore').innerHTML = (next ? 'אחריה: <br>' + next + '<br>' : '') + near5 + ' נקודות ברדיוס 5 ק"מ';
+    var box = $('nearMore'); box.innerHTML = '';
+    list.slice(1, 3).forEach(function (p) {
+      var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'nextp';
+      btn.innerHTML = '<b></b><span></span>';
+      btn.querySelector('b').textContent = p.n;
+      btn.querySelector('span').textContent = fmt(p._d);
+      btn.onclick = function () { openPreview(p); };
+      box.appendChild(btn);
+    });
+    var n5 = document.createElement('div'); n5.className = 'near5';
+    n5.textContent = near5 + ' נקודות ברדיוס 5 ק"מ';
+    box.appendChild(n5);
   }
 
-  function showCard(p) {
+  function showCard(p, opts) {
+    var preview = !!(opts && opts.preview);
+    pinned = preview ? p : null;
     active = p; shownAt = Date.now(); outside = 0; LOG.push(p.n);
     $('cName').textContent = p.n;
     $('cKind').textContent = p.k;
     $('cText').textContent = p.t;
-    $('cDist').textContent = 'במרחק ' + fmt(p._d);
+    $('cDist').textContent = 'במרחק ' + fmt(p._d != null ? p._d : (fix ? dist(fix.lat, fix.lon, p.lat, p.lon) : 0));
     var img = $('cImg');
     img.style.display = ''; img.onerror = function () { img.style.display = 'none'; $('cKind').style.fontSize = '20vh'; };
     $('cKind').style.fontSize = '';
     img.src = p.img;
     $('idle').classList.add('hidden');
     $('card').classList.remove('hidden');
+    paintClose();
     updatePlayBtn();
-    if (autoVoice && playingId !== p.id) speak(p, 'card');
+    // auto-read only when the car actually arrives, not when previewing from afar
+    if (!preview && autoVoice && playingId !== p.id) speak(p, 'card');
+  }
+  function openPreview(p) {
+    if (!p) return;
+    if (p._d == null && fix) p._d = dist(fix.lat, fix.lon, p.lat, p.lon);
+    if (!preloaded[p.id]) { preloaded[p.id] = 1; new Image().src = p.img; }
+    showCard(p, { preview: true });
   }
   function hideCard() {
-    active = null; outside = 0;
+    active = null; pinned = null; outside = 0;
     $('card').classList.add('hidden');
     $('idle').classList.remove('hidden');
+    paintClose();
     updatePlayBtn();
   }
+  function paintClose() {
+    var b = $('cardClose');
+    if (!b) return;
+    b.classList.toggle('hidden', !pinned);
+  }
+  $('cardClose').onclick = function () { hideCard(); if (fix) evaluate(); };
 
   // ---------- speech (native car TTS first, Web Speech fallback) ----------
   var webVoice = null;
@@ -255,5 +292,5 @@
 
   // keep the screen on in a normal browser
   try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(function () {}); } catch (e) {}
-  window.__poi = { count: P.length, log: LOG, state: function () { return { fix: fix, source: source, active: active && active.n, sim: sim && sim.key }; } };
+  window.__poi = { count: P.length, log: LOG, openPreview: openPreview, hideCard: hideCard, state: function () { return { fix: fix, source: source, active: active && active.n, pinned: pinned && pinned.n, sim: sim && sim.key }; } };
 })();

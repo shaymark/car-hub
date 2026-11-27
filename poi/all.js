@@ -202,8 +202,7 @@
   }
   function updatePlay() {
     var same = st.cur && playingId === st.cur;
-    setPlayState($('dRead'), same && playingKind === 'card', '🔊 הקרא');
-    setPlayState($('dPlay'), same && playingKind === 'story', '🔊 השמע סיפור');
+    setPlayState($('dPlay'), !!same, '🔊 השמע סיפור');
     Object.keys(tiles).forEach(function (id) {
       var sp = tiles[id].querySelector('.spk'); if (!sp) return;
       var on = String(playingId) === String(id);
@@ -215,8 +214,12 @@
     if (playingId != null && !(detailOn && same)) { $('npName').textContent = '🔊 ' + playingName; np.classList.remove('hidden'); }
     else np.classList.add('hidden');
   }
-  $('dRead').onclick = function () { toggleSpeak(BY[st.cur], 'card'); };
-  $('dPlay').onclick = function () { toggleSpeak(BY[st.cur], 'story'); };
+  $('dPlay').onclick = function () {
+    var p = BY[st.cur]; if (!p) return;
+    // any speech of this point (including from a list-tile speaker) stops on a second tap
+    if (playingId === p.id) stopSpeak();
+    else speak(p, 'story');
+  };
   $('npStop').onclick = stopSpeak;
 
   // ---------- passing a point while browsing: small banner, never takes over ----------
