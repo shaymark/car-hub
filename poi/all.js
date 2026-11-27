@@ -4,7 +4,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var P = (window.POI_DATA || []).slice(), BY = {};
   P.forEach(function (p) { BY[p.id] = p; });
-  var REG = [['all', 'הכל'], ['hw4', 'כביש 4'], ['ta', 'תל אביב'], ['center', 'מרכז'], ['north', 'צפון'], ['hw5', 'כביש 5'], ['pt2adam', 'הדרך לאדם'], ['binyamin', 'בנימין']];
+  var REG = [['all', 'הכל'], ['hw4', 'כביש 4'], ['ta', 'תל אביב'], ['center', 'מרכז'], ['north', 'צפון'], ['hw5', 'כביש 5'], ['hw6', 'כביש 6'], ['pt2adam', 'הדרך לאדם'], ['binyamin', 'בנימין']];
   var REG_NAME = {}; REG.forEach(function (r) { REG_NAME[r[0]] = r[1]; });
   var inCar = !!window.AACar;
   var st = { reg: localStorage.getItem('poiAllReg') || 'all', near: localStorage.getItem('poiAllNear') !== '0', q: '', cur: null, listY: 0 };
