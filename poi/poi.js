@@ -7,7 +7,7 @@
   var P = (window.POI_DATA || []).slice(), ROUTES = window.POI_ROUTES || {};
   var $ = function (id) { return document.getElementById(id); };
   var fix = null, source = null, lastNative = 0, active = null, shownAt = 0, outside = 0;
-  var preloaded = {}, sim = null, simX = 1, playingId = null, playingName = '';
+  var preloaded = {}, sim = null, simX = 1, playingId = null, playingKind = null, playingName = '';
   var LOG = [];
   var autoVoice = localStorage.getItem('poiAutoVoice') === '1';
 
@@ -125,7 +125,7 @@
     $('idle').classList.add('hidden');
     $('card').classList.remove('hidden');
     updatePlayBtn();
-    if (autoVoice && playingId !== p.id) speak(p, p.n + '. ' + p.t);
+    if (autoVoice && playingId !== p.id) speak(p, 'card');
   }
   function hideCard() {
     active = null; outside = 0;
@@ -146,20 +146,22 @@
 
   window.__aaTtsEvent = function (id, ev) {
     if (ev === 'done' || ev === 'error' || ev === 'nolang') {
-      if (String(playingId) === String(id)) { playingId = null; updatePlayBtn(); }
+      if (String(playingId) === String(id)) { playingId = null; playingKind = null; updatePlayBtn(); }
       if (ev === 'nolang') toast('אין קול עברי בטלפון. התקן "עברית" בהגדרות המרת טקסט לדיבור.');
     }
   };
-  function speak(p, text) {
+  function cardText(p, kind) { return p.n + '. ' + (kind === 'story' ? (p.s || p.t) : p.t); }
+  function speak(p, kind) {
     stopSpeak();
-    playingId = p.id; playingName = p.n;
+    playingId = p.id; playingKind = kind; playingName = p.n;
+    var text = cardText(p, kind);
     if (nativeTts()) { AACar.speak(text, String(p.id)); updatePlayBtn(); return; }
-    if (!window.speechSynthesis) { playingId = null; toast('אין תמיכה בהקראה במכשיר זה'); return; }
+    if (!window.speechSynthesis) { playingId = null; playingKind = null; toast('אין תמיכה בהקראה במכשיר זה'); return; }
     var parts = text.match(/[^.!?]+[.!?]*/g) || [text], left = parts.length, myId = p.id;
     parts.forEach(function (s) {
       var u = new SpeechSynthesisUtterance(s.trim());
       u.lang = 'he-IL'; if (webVoice) u.voice = webVoice; u.rate = 1;
-      u.onend = u.onerror = function () { if (--left <= 0 && playingId === myId) { playingId = null; updatePlayBtn(); } };
+      u.onend = u.onerror = function () { if (--left <= 0 && playingId === myId) { playingId = null; playingKind = null; updatePlayBtn(); } };
       speechSynthesis.speak(u);
     });
     updatePlayBtn();
@@ -167,20 +169,27 @@
   function stopSpeak() {
     if (nativeTts()) { try { AACar.stop(); } catch (e) {} }
     else if (window.speechSynthesis) speechSynthesis.cancel();
-    playingId = null; updatePlayBtn();
+    playingId = null; playingKind = null; updatePlayBtn();
+  }
+  function setPlayState(btn, on, idleLabel) {
+    btn.textContent = on ? '■ עצור' : idleLabel;
+    btn.classList.toggle('on', !!on);
   }
   function updatePlayBtn() {
-    var b = $('playBtn'), on = active && playingId === active.id;
-    b.textContent = on ? '■ עצור' : '🔊 השמע סיפור';
-    b.classList.toggle('on', !!on);
+    var same = active && playingId === active.id;
+    setPlayState($('readBtn'), same && playingKind === 'card', '🔊 הקרא');
+    setPlayState($('playBtn'), same && playingKind === 'story', '🔊 השמע סיפור');
     var np = $('nowPlaying');
-    if (playingId != null && (!active || playingId !== active.id)) { $('npName').textContent = '🔊 ' + playingName; np.classList.remove('hidden'); }
+    if (playingId != null && !same) { $('npName').textContent = '🔊 ' + playingName; np.classList.remove('hidden'); }
     else np.classList.add('hidden');
   }
-  $('playBtn').onclick = function () {
+  function toggleSpeak(kind) {
     if (!active) return;
-    if (playingId === active.id) stopSpeak(); else speak(active, active.n + '. ' + active.s);
-  };
+    if (playingId === active.id && playingKind === kind) stopSpeak();
+    else speak(active, kind);
+  }
+  $('readBtn').onclick = function () { toggleSpeak('card'); };
+  $('playBtn').onclick = function () { toggleSpeak('story'); };
   $('npStop').onclick = stopSpeak;
   function paintVoice() { $('voiceBtn').textContent = autoVoice ? '🔈 הקראה' : '🔇 הקראה'; }
   $('voiceBtn').onclick = function () {
@@ -192,7 +201,7 @@
   var toastT;
   function toast(msg) {
     var t = $('toast');
-    if (!t) { t = document.createElement('div'); t.id = 'toast'; t.style.cssText = 'position:fixed;bottom:5vh;left:50%;transform:translateX(-50%);background:#1c2433;padding:2vh 4vh;border-radius:3vh;font-size:3.4vh;font-weight:700;z-index:20;max-width:90vw;text-align:center'; document.body.appendChild(t); }
+    if (!t) { t = document.createElement('div'); t.id = 'toast'; t.style.cssText = 'position:fixed;top:14vh;left:50%;transform:translateX(-50%);background:#1c2433;padding:2vh 4vh;border-radius:3vh;font-size:3.4vh;font-weight:700;z-index:20;max-width:90vw;text-align:center;box-shadow:0 1vh 3vh rgba(0,0,0,.5)'; document.body.appendChild(t); }
     t.textContent = msg; t.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(function () { t.style.display = 'none'; }, 4000);
   }
 

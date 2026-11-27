@@ -71,12 +71,13 @@
   }
   var tiles = {};
   function tile(p) {
-    var b = document.createElement('button'); b.className = 'pt'; b.dataset.id = p.id;
-    b.innerHTML = '<img loading="lazy" decoding="async" alt=""><div class="sh"></div><div class="k"></div><div class="nm"></div><div class="ds"></div>';
+    var b = document.createElement('div'); b.className = 'pt'; b.dataset.id = p.id; b.setAttribute('role', 'button'); b.tabIndex = 0;
+    b.innerHTML = '<img loading="lazy" decoding="async" alt=""><div class="sh"></div><div class="k"></div><div class="nm"></div><div class="ds"></div><button type="button" class="spk" aria-label="הקרא">🔊</button>';
     var img = b.firstChild; img.src = p.img.replace(/\/960px-/, '/330px-');
     img.onerror = function () { if (img.src !== p.img) img.src = p.img; else img.style.display = 'none'; };
     b.querySelector('.k').textContent = p.k; b.querySelector('.nm').textContent = p.n;
-    b.onclick = function () { open(p.id, true); };
+    b.onclick = function (e) { if (e.target.closest && e.target.closest('.spk')) return; open(p.id, true); };
+    b.querySelector('.spk').onclick = function (e) { e.stopPropagation(); toggleSpeak(p, 'card'); };
     return b;
   }
   function list() {
@@ -98,6 +99,7 @@
     if (st.near && !fix) msg += ' · מיון לפי קרבה יופעל כשיהיה GPS';
     $('count').textContent = msg;
     if (!keepScroll) window.scrollTo(0, 0);
+    updatePlay();
   }
   function paintDistances() {
     shown.forEach(function (p) { var t = tiles[p.id]; if (t) t.querySelector('.ds').textContent = fix ? fmt(dOf(p)) : REG_NAME[p.r] || ''; });
@@ -160,38 +162,62 @@
   }
 
   // ---------- speech (native car TTS first, Web Speech fallback) ----------
-  var playingId = null, webVoice = null;
+  var playingId = null, playingKind = null, playingName = '', webVoice = null;
   function pickVoice() { var v = speechSynthesis.getVoices() || []; webVoice = v.filter(function (x) { return /^(he|iw)/i.test(x.lang); })[0] || null; }
   if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
   function nativeTts() { return window.AACar && typeof AACar.speak === 'function'; }
   window.__aaTtsEvent = function (id, ev) {
     if (ev === 'done' || ev === 'error' || ev === 'nolang') {
-      if (String(playingId) === String(id)) { playingId = null; updatePlay(); }
+      if (String(playingId) === String(id)) { playingId = null; playingKind = null; updatePlay(); }
       if (ev === 'nolang') toast('אין קול עברי בטלפון. התקן "עברית" בהגדרות המרת טקסט לדיבור.');
     }
   };
-  function speak(p) {
-    stopSpeak(); playingId = p.id;
-    var text = p.n + '. ' + (p.s || p.t);
+  function cardText(p, kind) { return p.n + '. ' + (kind === 'story' ? (p.s || p.t) : p.t); }
+  function speak(p, kind) {
+    stopSpeak(); playingId = p.id; playingKind = kind; playingName = p.n;
+    var text = cardText(p, kind);
     if (nativeTts()) { AACar.speak(text, String(p.id)); updatePlay(); return; }
-    if (!window.speechSynthesis) { playingId = null; toast('אין תמיכה בהקראה במכשיר זה'); return; }
+    if (!window.speechSynthesis) { playingId = null; playingKind = null; toast('אין תמיכה בהקראה במכשיר זה'); return; }
     var parts = text.match(/[^.!?]+[.!?]*/g) || [text], left = parts.length, my = p.id;
     parts.forEach(function (s) {
       var u = new SpeechSynthesisUtterance(s.trim()); u.lang = 'he-IL'; if (webVoice) u.voice = webVoice;
-      u.onend = u.onerror = function () { if (--left <= 0 && playingId === my) { playingId = null; updatePlay(); } };
+      u.onend = u.onerror = function () { if (--left <= 0 && playingId === my) { playingId = null; playingKind = null; updatePlay(); } };
       speechSynthesis.speak(u);
     });
     updatePlay();
   }
   function stopSpeak() {
     if (nativeTts()) { try { AACar.stop(); } catch (e) {} } else if (window.speechSynthesis) speechSynthesis.cancel();
-    playingId = null; updatePlay();
+    playingId = null; playingKind = null; updatePlay();
+  }
+  function toggleSpeak(p, kind) {
+    if (!p) return;
+    if (playingId === p.id && playingKind === kind) stopSpeak();
+    else speak(p, kind);
+  }
+  function setPlayState(btn, on, idleLabel) {
+    if (!btn) return;
+    btn.textContent = on ? '■ עצור' : idleLabel;
+    btn.classList.toggle('on', !!on);
   }
   function updatePlay() {
-    var on = st.cur && playingId === st.cur, b = $('dPlay');
-    b.textContent = on ? '■ עצור' : '🔊 השמע סיפור'; b.classList.toggle('on', !!on);
+    var same = st.cur && playingId === st.cur;
+    setPlayState($('dRead'), same && playingKind === 'card', '🔊 הקרא');
+    setPlayState($('dPlay'), same && playingKind === 'story', '🔊 השמע סיפור');
+    Object.keys(tiles).forEach(function (id) {
+      var sp = tiles[id].querySelector('.spk'); if (!sp) return;
+      var on = String(playingId) === String(id);
+      sp.classList.toggle('on', on);
+      sp.textContent = on ? '■' : '🔊';
+      sp.setAttribute('aria-label', on ? 'עצור הקראה' : 'הקרא');
+    });
+    var np = $('nowPlaying'), detailOn = !$('detail').classList.contains('hidden');
+    if (playingId != null && !(detailOn && same)) { $('npName').textContent = '🔊 ' + playingName; np.classList.remove('hidden'); }
+    else np.classList.add('hidden');
   }
-  $('dPlay').onclick = function () { var p = BY[st.cur]; if (!p) return; if (playingId === p.id) stopSpeak(); else speak(p); };
+  $('dRead').onclick = function () { toggleSpeak(BY[st.cur], 'card'); };
+  $('dPlay').onclick = function () { toggleSpeak(BY[st.cur], 'story'); };
+  $('npStop').onclick = stopSpeak;
 
   // ---------- passing a point while browsing: small banner, never takes over ----------
   var nearT;

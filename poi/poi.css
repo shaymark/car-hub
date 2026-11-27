@@ -29,9 +29,11 @@ body{direction:rtl}
 .ttl{font-size:6.4vh;font-weight:800;line-height:1.1}
 .cdist{font-size:3.4vh;color:#7fb2ff;font-weight:700;margin:1vh 0 2vh}
 #cText{font-size:4.3vh;line-height:1.42;flex:1;overflow:hidden}
-.acts{display:flex;align-items:center;gap:3vw;margin-top:2vh}
-.play{background:#3a7bfd;font-size:4.2vh;min-height:10vh;padding:2vh 4vh}
+.acts{display:flex;align-items:center;gap:1.6vw;margin-top:2vh;flex-wrap:wrap}
+.play{background:#3a7bfd;font-size:4vh;min-height:10vh;padding:2vh 3.2vh;white-space:nowrap}
+.play.story{background:#2a4a8a}
 .play.on{background:#e53950}
+@media (max-width:900px){.play{font-size:3.6vh;padding:1.6vh 2.4vh;min-height:10vh}.src{display:none}}
 .src{font-size:2.6vh;opacity:.5}
 #nowPlaying{position:absolute;left:3vw;bottom:4vh;background:#e53950;border-radius:3vh;padding:1.2vh 1.2vh 1.2vh 3vh;display:flex;align-items:center;gap:2vw;font-size:3.4vh;font-weight:700;z-index:5}
 #nowPlaying.hidden{display:none}
