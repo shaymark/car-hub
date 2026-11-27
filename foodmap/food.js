@@ -134,6 +134,7 @@
         if (on && fix) map.setView([fix.lat, fix.lon], Math.max(map.getZoom(), 14), { animate: true });
   }
   map.on('dragstart', function () { setFollow(false); });
+  map.on('moveend', function () { if (sel && !fix) updateDist(); });
   map.on('zoomstart', function (e) { /* keep following while zooming */ });
   $('zin').onclick = function () { map.setZoom(Math.round(map.getZoom()) + 1); };
   $('zout').onclick = function () { map.setZoom(Math.round(map.getZoom()) - 1); };
