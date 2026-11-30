@@ -10,7 +10,7 @@ Plain HTML/CSS/JS, no build step. Deployed on Vercel as project `biobeat-car-hub
 
 ## כמה חסכת (/money)
 - Live ₪ counter of money saved by driving slower than a reference speed (default 120, settable 100/110/120). Speed comes from the app's location push (`speed` in m/s via `window.__aaLoc` / `carlocation`), derived from successive fixes when missing; browser geolocation fallback.
-- Model: ₪/h = v × (C(ref) − C(v)) / 100 × price; accrues only for 30 ≤ v < ref. Curves per 100 km (EV kWh / hybrid L / gas L) in money/money.js. EV home price gets +10% charging loss.
+- Model: ₪/h = v × (C(ref) − C(v)) / 100 × price; accrues only for floor ≤ v < ref (floor: EV 15, hybrid 20, gas 20 km/h; EV curve bottoms out at ~10.2 kWh/100 km around 20–30). Gas crawl (3–20 km/h) is a LOSS: ₪/h = v × (C(v) − min C over 50–90) / 100 × price is subtracted (≈ ₪6/h, idle burn), coins get eaten; hybrid/EV have no crawl loss. Curves per 100 km (EV kWh / hybrid L / gas L) in money/money.js. EV home price gets +10% charging loss.
 - Defaults (Dec 2026): 95 octane ₪7.61/L self-service (Energy Ministry), home electricity ₪0.64/kWh (Electricity Authority, Jul 2026), public fast charging ₪2.75/kWh. All settable; settings and stats in localStorage `bb_money_v1`.
-- Game: coin heap (₪1 coins, ₪50 notes), +₪1 tink, +₪5 pop + ka-ching + optional spoken line (AACar.speak / Web Speech), 🔥 streak (minutes at 30–90, broken after 5 s above 90), 🏆 best session, lifetime total; session resumes if reopened within 20 min.
-- Demo: `?sim=speed` or `?sim=hw6`, `&x=10` time multiplier.
+- Game: coin heap (₪1 coins, ₪50 notes), +₪1 tink, +₪5 pop + ka-ching + optional spoken line (AACar.speak / Web Speech), 🔥 streak (minutes from the floor to 90, broken after 5 s above 90), 🏆 best session, lifetime total; session resumes if reopened within 20 min.
+- Demo: `?sim=speed`, `?sim=hw6` or `?sim=crawl`, `&x=10` time multiplier.
