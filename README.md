@@ -1,5 +1,5 @@
 # BioBeat Car Hub
-Static landing page for the Android Auto WebView app: big tiles for City Pulse, points of interest, weather, Endless Road, the 10 km clock, Memory, 2048 and Sushi on the Table and «כמה חסכת» (money saved).
+Static landing page for the Android Auto WebView app: big tiles for City Pulse, points of interest, weather, food map, «כמה חסכת», a one-tap «משטרה» siren, Endless Road, the 10 km clock, Memory, 2048 and Sushi on the Table.
 Plain HTML/CSS/JS, no build step. Deployed on Vercel as project `biobeat-car-hub`.
 
 ## אוכל בדרך (/foodmap)
@@ -14,3 +14,8 @@ Plain HTML/CSS/JS, no build step. Deployed on Vercel as project `biobeat-car-hub
 - Defaults (Dec 2026): 95 octane ₪7.61/L self-service (Energy Ministry), home electricity ₪0.64/kWh (Electricity Authority, Jul 2026), public fast charging ₪2.75/kWh. All settable; settings and stats in localStorage `bb_money_v1`.
 - Game: coin heap (₪1 coins, ₪50 notes), +₪1 tink, +₪5 pop + ka-ching + optional spoken line (AACar.speak / Web Speech), 🔥 streak (minutes from the floor to 90, broken after 5 s above 90), 🏆 best session, lifetime total; session resumes if reopened within 20 min.
 - Demo: `?sim=speed`, `?sim=hw6` or `?sim=crawl`, `&x=10` time multiplier.
+
+## משטרה (/police)
+- Home tile «משטרה» plays a siren immediately on tap (no navigation). A floating 🚓 «משטרה» button on the /poi/, /foodmap/ and /money/ drive screens does the same. Second tap stops; otherwise it ends after ~3.8 s.
+- Sound is synthesized in the page with Web Audio (slow wail, then a short yelp). No audio file. A red/blue edge flash runs while it plays. Shared code: police/siren.js and police/siren.css.
+- The Android WebView already allows media without a gesture (`mediaPlaybackRequiresUserGesture = false`); the tap also resumes the audio context, so no app update is required.

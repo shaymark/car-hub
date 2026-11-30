@@ -48,7 +48,7 @@ body{direction:rtl}
 .play.on{background:#e53950}
 @media (max-width:900px){.play{font-size:3.6vh;padding:1.6vh 2.4vh;min-height:10vh}.src{display:none}}
 .src{font-size:2.6vh;opacity:.5}
-#nowPlaying{position:absolute;left:3vw;bottom:4vh;background:#e53950;border-radius:3vh;padding:1.2vh 1.2vh 1.2vh 3vh;display:flex;align-items:center;gap:2vw;font-size:3.4vh;font-weight:700;z-index:5}
+#nowPlaying{position:absolute;left:calc(2vw + 16vh);bottom:4vh;background:#e53950;border-radius:3vh;padding:1.2vh 1.2vh 1.2vh 3vh;display:flex;align-items:center;gap:2vw;font-size:3.4vh;font-weight:700;z-index:5}
 #nowPlaying.hidden{display:none}
 #nowPlaying .btn{background:rgba(0,0,0,.3);font-size:3.2vh;min-height:7vh;padding:1vh 2.5vh}
 #simPanel{position:fixed;inset:12vh 10vw auto;background:#141b2a;border-radius:4vh;padding:4vh;z-index:9;box-shadow:0 2vh 8vh rgba(0,0,0,.7)}

@@ -10,7 +10,7 @@ body.night #map{background:#1b2330}
 .ctl{position:fixed;left:2vw;top:50%;transform:translateY(-42%);z-index:500;display:flex;flex-direction:column;gap:2vh}
 .cb{width:13vh;height:13vh;min-height:0;padding:0;font-size:6.5vh;line-height:1;border-radius:3vh;background:rgba(20,27,40,.9);box-shadow:0 .6vh 2.5vh rgba(0,0,0,.35)}
 #rec.free{background:#1a73e8}
-.count{position:fixed;bottom:1vh;left:2vw;z-index:500;font-size:2.6vh;background:rgba(11,15,23,.75);padding:.6vh 1.4vh;border-radius:1.4vh}
+.count{position:fixed;bottom:1.2vh;left:calc(2vw + 16vh);z-index:500;font-size:2.6vh;background:rgba(11,15,23,.75);padding:.6vh 1.4vh;border-radius:1.4vh}
 .leaflet-control-attribution{font-size:2.2vh!important;direction:ltr}
 .hidden{display:none!important}
 /* place card: side sheet on landscape screens */

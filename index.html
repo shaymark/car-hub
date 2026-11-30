@@ -1,6 +1,6 @@
 <!doctype html><html lang="he" dir="rtl" class="home"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>BioBeat Car Hub</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"></head><body class="home">
+<title>BioBeat Car Hub</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/police/siren.css"></head><body class="home">
 <div class="top"><h1 dir="ltr">BioBeat Car Hub</h1><div class="sp"></div><div id="clock"></div></div>
 <main class="grid">
   <a class="tile t1" href="https://biobeat-pulse-city.vercel.app"><div class="ic">💓</div><b>City Pulse</b><span>עיר, נהיגה וצ'אט</span></a>
@@ -8,6 +8,7 @@
   <a class="tile t7" href="/weather/" id="wxTile"><div class="ic" id="wxIc">🌤️</div><b>מזג אוויר</b><span id="wxSub">תחזית באזור הרכב</span></a>
   <a class="tile t9" href="/foodmap/"><div class="ic">🍽️</div><b>אוכל בדרך</b><span>מפת מסעדות חיה</span></a>
   <a class="tile t10" href="/money/"><div class="ic">💰</div><b>כמה חסכת</b><span id="mnSub">נוסעים לאט, מרוויחים</span></a>
+  <button type="button" class="tile t11" data-police-siren aria-pressed="false"><div class="ic">🚓</div><b>משטרה</b><span data-police-sub>לחיצה = סירנה</span></button>
   <a class="tile t5 long" href="/games/road.html"><div class="ic">🛣️</div><b>כביש ללא קצה</b><span>תישאר על הכביש</span></a>
   <a class="tile t6 long" href="/tenkm/"><div class="ic">⏱️</div><b>שעון 10 ק"מ</b><span>כמה זמן ל-10 ק"מ</span></a>
   <a class="tile t2" href="/games/memory.html"><div class="ic">🃏</div><b>זיכרון</b><span>מצא את הזוגות</span></a>
@@ -17,4 +18,5 @@
 <script>function c(){var d=new Date();document.getElementById('clock').textContent=d.toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'})}c();setInterval(c,10000)</script>
 <script src="/weather/tile.js"></script>
 <script>try{var m=JSON.parse(localStorage.getItem('bb_money_v1')||'{}');if(m.life>=0.01)document.getElementById('mnSub').textContent='חסכת עד היום ₪'+(m.life>=100?Math.round(m.life):m.life.toFixed(2))}catch(e){}</script>
+<script src="/police/siren.js"></script>
 </body></html>
