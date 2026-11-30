@@ -39,3 +39,6 @@ button.tile.on{box-shadow:0 0 0 0.8vh rgba(220,30,40,.85),0 1vh 4vh rgba(0,0,0,.
   0%{box-shadow:0 0 0 0.8vh rgba(220,30,40,.9),0 1vh 4vh rgba(0,0,0,.4)}
   100%{box-shadow:0 0 0 0.8vh rgba(30,60,230,.95),0 1vh 4vh rgba(0,0,0,.4)}
 }
+
+.t12{background:linear-gradient(135deg,#c9a227,#1a1408)}
+.t12 b{white-space:normal;font-size:calc(var(--tile)*.105);line-height:1.12;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
