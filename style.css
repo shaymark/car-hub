@@ -28,6 +28,7 @@ body.home .top{position:sticky;top:0;z-index:2;background:linear-gradient(#0b0f1
 .t7{background:linear-gradient(135deg,#5ec8ff,#1557a0)}
 .t8{background:linear-gradient(135deg,#ff6b4a,#1a3a2a)}
 .t9{background:linear-gradient(135deg,#ff9f1c,#b3261e)}
+.t10{background:linear-gradient(135deg,#f7d23e,#1f7a3a)}
 
 @media (orientation:portrait){.top h1{font-size:min(5.5vh,7vw)}#clock{font-size:min(5vh,6vw)}}
 html.home{scrollbar-width:none}html.home::-webkit-scrollbar{display:none}
