@@ -113,10 +113,10 @@
 
   // ---------- simulation ----------
   var SIMS = {
-    speed: [[130,14],[120,10],[110,10],[100,10],[90,22],[80,14],[60,10],[15,6],[90,22],[125,8],[88,24]],
-    hw6:   [[0,3],[100,10],[118,25],[92,40],[86,30],[124,10],[90,45],[70,12],[40,8],[95,40]]
+    speed: [[88,20],[80,14],[60,10],[15,6],[110,10],[130,14],[120,10],[100,10],[90,22],[125,8],[85,24]],
+    hw6:   [[92,40],[86,30],[118,20],[124,10],[90,45],[70,12],[40,8],[100,10],[95,40]]
   };
-  var simT0 = 0, simLat = 31.9, simLon = 34.9, simV = 0;
+  var simT0 = 0, simLat = 31.9, simLon = 34.9, simV = 80;
   function simTarget(t) {
     var prof = SIMS[sim], total = 0, i;
     for (i = 0; i < prof.length; i++) total += prof[i][1];
@@ -132,7 +132,7 @@
     onFix({ lat: simLat, lon: simLon, speed: simV / 3.6, acc: 5, time: Date.now() }, 'sim');
   }
   function setSim(on) {
-    sim = on ? (sim || 'speed') : null; simT0 = Date.now(); simV = v;
+    sim = on ? (sim || 'speed') : null; simT0 = Date.now(); simV = Math.max(v, 80);
     X = on ? Math.max(X, 10) : 1;
     $('simBtn').classList.toggle('on', !!sim);
     var u = new URL(location.href);
