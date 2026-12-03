@@ -10,6 +10,9 @@
   var $ = function (id) { return document.getElementById(id); };
   var Q = new URLSearchParams(location.search);
   var SIM = Q.get('sim');
+  // מצב קישור (מ«מה מתנגן?»): ?title=&artist= [&t=שנייה בשיר] [&from=recognize]. בלי t -> מילים רגילות לגלילה; עם t -> סנכרון מהמיקום שזוהה
+  var LINK = !SIM && (Q.get('title') || '').trim() ? { title: Q.get('title').trim().slice(0, 160), artist: (Q.get('artist') || '').trim().slice(0, 160), from: Q.get('from') || '', t: Q.has('t') && isFinite(+Q.get('t')) ? Math.max(0, +Q.get('t')) : null } : null;
+  var FIXED = !!(LINK && LINK.t == null);
   var API = 'https://lrclib.net/api/';
   var LS = 'bb_karaoke_v1';
   var RESUME_MS = 6000;
@@ -52,7 +55,7 @@
   var sim = null;
   function simPush() {
     var now = performance.now();
-    if (sim.state === 'playing' && sim.pos + (now - sim.at) > sim.s.durationMs) { sim.pos = 0; sim.at = now; }
+    if (sim.state === 'playing' && sim.s.durationMs > 0 && sim.pos + (now - sim.at) > sim.s.durationMs) { sim.pos = 0; sim.at = now; }
     setNP({ perm: true, active: true, pkg: 'com.spotify.music', title: sim.s.title, artist: sim.s.artist, album: sim.s.album,
       durationMs: sim.s.durationMs, positionMs: sim.pos + (sim.state === 'playing' ? now - sim.at : 0), speed: sim.state === 'playing' ? 1 : 0,
       state: sim.state, sampleRt: 0, nowRt: 0 });
@@ -212,8 +215,8 @@
 
   function showLyrics(m, e) {
     hideCard();
-    $('bar').classList.remove('hidden');
-    if (e.synced) {
+    $('bar').classList.toggle('hidden', FIXED);
+    if (e.synced && !FIXED) {
       var ls = parseLRC(e.synced);
       // collapse consecutive empty lines; add an intro line when the first words come late
       ls = ls.filter(function (l, i) { return l.text || !(i > 0 && !ls[i - 1].text); });
@@ -222,7 +225,8 @@
       renderLines(ls, false);
       follow = true; $('followBtn').classList.add('hidden');
     } else {
-      var rows = String(e.plain).split(/\r?\n/);
+      var plainTxt = e.plain || String(e.synced || '').split(/\r?\n/).map(function (r) { return r.replace(/\[[^\]]*\]/g, '').replace(/<[^>]*>/g, ''); }).join('\n');
+      var rows = String(plainTxt).split(/\r?\n/);
       var out = [];
       rows.forEach(function (r) { r = r.trim(); if (r || (out.length && out[out.length - 1].text)) out.push({ t: 0, text: r }); });
       cur.lines = out; cur.mode = 'plain';
@@ -234,7 +238,7 @@
 
   function onNP() {
     if (!np) return;
-    var hasMedia = !!(B && B.mediaControl) || !!sim;
+    var hasMedia = (!LINK && !!(B && B.mediaControl)) || (!!sim && !FIXED);
     $('mediaGrp').classList.toggle('hidden', !hasMedia);
     if (np.perm === false) return permCard();
     if (!np.active || !np.title) {
@@ -347,7 +351,7 @@
   }
 
   function init() {
-    $('homeBtn').addEventListener('click', function () { location.href = '/'; });
+    $('homeBtn').addEventListener('click', function () { location.href = LINK && LINK.from === 'recognize' ? '/recognize/' : '/'; });
     $('followBtn').addEventListener('click', function () { manualAt = 0; setFollow(true); });
     $('offPlus').addEventListener('click', function () { addOff(500); });
     $('offMinus').addEventListener('click', function () { addOff(-500); });
@@ -356,7 +360,11 @@
     $('nextBtn').addEventListener('click', function () { control('next'); });
     $('prevBtn').addEventListener('click', function () { control('prev'); });
 
-    if (SIM && SIMS[SIM]) {
+    if (LINK) {
+      if (LINK.from === 'recognize') { $('homeBtn').textContent = 'חזרה ▶'; }
+      sim = { s: { title: LINK.title, artist: LINK.artist, album: '', durationMs: 0 }, pos: (LINK.t || 0) * 1000, at: performance.now(), state: FIXED ? 'paused' : 'playing' };
+      simPush();
+    } else if (SIM && SIMS[SIM]) {
       sim = { s: SIMS[SIM], pos: (Q.has('t') ? +Q.get('t') : SIMS[SIM].start) * 1000, at: performance.now(), state: Q.get('paused') ? 'paused' : 'playing' };
       simPush();
     } else if (SIM === 'none') {
