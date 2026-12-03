@@ -31,3 +31,12 @@ Plain HTML/CSS/JS, no build step. Deployed on Vercel as project `biobeat-car-hub
 - Synced (LRC): position = positionMs + (nowRt − sampleRt) × speed at push, then extrapolated with performance.now() while playing; pause/seek/skip apply on the next push. Current line big with a colour wipe (right-to-left for Hebrew, left-to-right for Latin), neighbours dimmed, smooth whole-page auto-scroll keeping it centred. Any manual scroll pauses following for 6 s or until «↺ חזרה לשורה». ±½ s sync offset per song (tap the value to reset). ⏮ ⏯ ⏭ via `AACar.mediaControl`.
 - Plain lyrics only: shown for manual scrolling with a note. Not found / instrumental / nothing playing / no permission (button opens the settings screen via `AACar.openNowPlayingAccess`) / old app / plain browser each get a Hebrew card.
 - Demo: `?sim=1` (Hebrew, שני משוגעים – עומר אדם, real LRCLIB lyrics), `?sim=en`, `?sim=plain`, `?sim=nf`, `?sim=none`, `?sim=perm`, `?sim=old`; `&t=seconds` start, `&paused=1`.
+
+## YouTube (/youtube)
+- Home tile «YouTube» opens /youtube/: search + results (thumbnail cards) + in-app playback through the YouTube IFrame API (`controls=0`, own big controls: ⏮ ⏪10 ⏯ ⏩10 ⏭ ✕, tap-to-seek bar). Recently watched videos (12) and recent searches (8) are kept in localStorage `bb_yt_v1`.
+- Search needs no API key: `/api/yt-search?q=` (Vercel function `api/yt-search.js`) uses YouTube's public web Innertube search, falling back to public Invidious/Piped instances; the page itself falls back to Invidious directly. Returns `{ok, src, items:[{id,t,c,d,v,p}]}`.
+- Typing: the car WebView only delivers click/scroll/fling, so there is an on-screen Hebrew/English keyboard (a hardware keyboard also works on the phone).
+- Speed lock (decided by Shay): speed > 30 km/h (instantly; max of raw and smoothed) hides the video behind a Hebrew cover («הווידאו מוסתר בנסיעה – רק שמע»), audio keeps playing, search/results/keyboard are hidden, only title + ⏮ ⏪ ⏯ ⏩ ⏭ ✕ remain. Unlock when smoothed speed <= 25, or after 6 s held in 25–30. Only fresh fixes can unlock (GPS loss keeps the lock). No speed data at all: video stays visible with a notice.
+- Speed source: `window.__aaLoc` / `carlocation` / `__carLocation` (speed field or derived), browser geolocation as fallback.
+- Errors 101/150 (embedding disabled), 100, 2, 5, 153: Hebrew message; auto-skips to the next item in the list.
+- Demo: `?sim=stop` (0 km/h) / `?sim=fast` (62 km/h), `?q=text` auto-search, `?v=VIDEOID&t=title` auto-play. No app change was needed (v2.6+ already has mediaPlaybackRequiresUserGesture=false).
