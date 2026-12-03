@@ -301,8 +301,10 @@
     try {
       var t = player.getCurrentTime(), d = player.getDuration();
       lastTick = t;
-      if (d > 0) { $('seekFill').style.width = Math.min(100, t / d * 100) + '%'; $('tDur').textContent = fmt(d); }
-      $('tCur').textContent = fmt(t);
+      var vd = {}; try { vd = player.getVideoData() || {}; } catch (x) {}
+      if (vd.isLive || (cur && cur.d === 'שידור חי')) { $('seekFill').style.width = '100%'; $('tDur').textContent = 'שידור חי'; $('tCur').textContent = ''; }
+      else { if (d > 0) { $('seekFill').style.width = Math.min(100, t / d * 100) + '%'; $('tDur').textContent = fmt(d); }
+        $('tCur').textContent = fmt(t); }
     } catch (e) {}
     // שמירה על שמע בזמן שהווידאו מוסתר: אם הנגן נעצר מעצמו בלי שביקשו, מנגנים שוב
     if (wantPlay && locked && pstate === 2) { if (!pausedSince) pausedSince = Date.now(); else if (Date.now() - pausedSince > 1200) { try { player.playVideo(); } catch (e) {} pausedSince = 0; } } else pausedSince = 0;
