@@ -1,7 +1,8 @@
 /* «מהטלפון»: מוזיקה וסרטונים ששמורים בטלפון.
    מקור: האפליקציה 2.8+ (window.AACar): mediaAccess() → JSON {audio, video, asked, ver}, requestMediaAccess(),
    listMedia(type, offset, limit) → {ok,total,items:[{id,type,title,artist,album,duration(ms),size,mime,folder,bucketId,path,added,width,height,src,thumb}]},
-   mediaPlaying(bool) (פוקוס שמע: ספוטיפי נעצר), אירוע __aaMediaFocus('loss'|'pause'|'gain').
+   mediaPlayingEx(on, video) (פוקוס שמע, נקרא רק לפני play(); ספוטיפי נעצר), mediaSession(json)/mediaStop() (MediaSession של המערכת, 2.10+),
+   אירועים מהאפליקציה: __aaMediaFocus('loss'|'duck'|'unduck'|'gain'), __aaMediaCmd('play'|'pause'|'next'|'prev'|'stop'|'seek:<sec>'|'seekby:<sec>').
    הקבצים מוגשים ע"י האפליקציה בכתובת https://appassets.androidplatform.net/m/<token>/f/... (תומך Range לקפיצה בשיר).
    נעילה בנסיעה (כמו ביוטיוב): מעל 30 קמ"ש הווידאו מכוסה והשמע ממשיך; חזרה ב-25 קמ"ש או 6 שניות בין 25 ל-30, רק על נתון GPS טרי.
    מהירות לא ידועה = הווידאו גלוי עם הודעה. הדגמה: ?sim=1 (עומד) / ?sim=fast (62 קמ"ש) / ?sim=perm|old|empty|web,
@@ -326,7 +327,7 @@
   var pendingSeek = 0;
   function load(it, startAt, play) {
     savePos();
-    cur = it; hideErr();
+    cur = it; hideErr(); recoverTries = 0; retries = 0; clearStall();
     var p = startAt != null ? startAt : (S.pos[key(it)] || 0);
     pendingSeek = p > 3 ? p : 0;
     mv.src = it.src;
@@ -340,10 +341,11 @@
     if (pendingSeek && isFinite(mv.duration) && pendingSeek < mv.duration - 3) { try { mv.currentTime = pendingSeek; } catch (e) {} }
     pendingSeek = 0; paintTime();
   });
-  function doPlay() { var pr; try { pr = mv.play(); } catch (e) {} if (pr && pr.catch) pr.catch(function () { paintPlayBtn(); }); }
+  // פוקוס השמע נתבקש *לפני* play(): ככה הבקשה שלנו קודמת לבקשה של ה-WebView עצמו ולא דוחפת אותה החוצה (זה היה הניתוק אחרי שנייה).
+  function doPlay() { var pr; if (cur && wantPlay) notifyPlaying(true); try { pr = mv.play(); } catch (e) {} if (pr && pr.catch) pr.catch(function () { paintPlayBtn(); }); }
   function toggle() {
     if (!cur) return;
-    if (mv.paused || mv.ended) { wantPlay = true; if (mv.ended) mv.currentTime = 0; doPlay(); } else { wantPlay = false; mv.pause(); }
+    if (mv.paused || mv.ended) { wantPlay = true; retries = 0; recoverTries = 0; if (mv.ended) mv.currentTime = 0; doPlay(); } else { wantPlay = false; mv.pause(); }
   }
   function step(d, auto) {
     if (!cur || !queue.length) return;
@@ -351,7 +353,7 @@
     var n = op + d;
     if (n >= order.length) {
       if (S.repeat === 'all') { if (S.shuffle) buildOrder(order[0]); n = 0; }
-      else if (auto) { wantPlay = false; delete S.pos[key(cur)]; if (S.last) S.last.pos = 0; save(); paintPlayer(); renderMain(); return; }
+      else if (auto) { wantPlay = false; notifyPlaying(false); delete S.pos[key(cur)]; if (S.last) S.last.pos = 0; save(); paintPlayer(); renderMain(); return; }
       else return;
     }
     if (n < 0) n = S.repeat === 'all' ? order.length - 1 : 0;
@@ -360,7 +362,8 @@
   function seekBy(s) { if (!cur || !isFinite(mv.duration)) return; mv.currentTime = Math.max(0, Math.min(mv.duration - 0.5, mv.currentTime + s)); }
   function closePlayer() {
     savePos(); wantPlay = false; try { mv.pause(); mv.removeAttribute('src'); mv.load(); } catch (e) {}
-    cur = null; queue = []; order = []; op = -1; notifyPlaying(false);
+    cur = null; queue = []; order = []; op = -1; notifyPlaying(false); try { if (B && B.mediaStop) B.mediaStop(); } catch (e) {}
+    clearStall(); mv.volume = 1;
     paintPlayer(); renderMain();
   }
   function savePos() {
@@ -375,32 +378,90 @@
     save();
   }
   setInterval(function () { if (playingNow()) savePos(); }, 5000);
-  window.addEventListener('pagehide', savePos);
+  window.addEventListener('pagehide', function () { savePos(); try { if (B && B.mediaStop && !SIM) B.mediaStop(); } catch (e) {} });
   document.addEventListener('visibilitychange', function () { if (document.hidden) savePos(); });
 
-  var notified = null, focusPaused = false;
-  function notifyPlaying(on) { if (notified === on) return; notified = on; try { if (B && B.mediaPlaying) B.mediaPlaying(!!on); } catch (e) {} }
+  var notified = null, retries = 0, recoverTries = 0, playingAt = 0, stallTO = null;
+  function notifyPlaying(on) {
+    if (notified === on) return; notified = on;
+    try { if (!B) return; if (B.mediaPlayingEx) B.mediaPlayingEx(!!on, isVideo()); else if (B.mediaPlaying) B.mediaPlaying(!!on); } catch (e) {}
+  }
+  // פוקוס מהאפליקציה (2.10): 'loss' = אפליקציה אחרת באמת לקחה את השמע לצמיתות (לא הבקשה של ה-WebView עצמו) → עוצרים בנימוס, בלי הפעלה אוטומטית.
+  // 'duck' = מנמיכים, 'unduck'/'gain' = מחזירים. אובדן זמני לא עוצר כלום.
   window.__aaMediaFocus = function (e) {
-    if (e === 'loss' || e === 'pause') { if (playingNow()) { focusPaused = e === 'pause'; wantPlay = false; mv.pause(); } if (e === 'loss') notified = false; }
-    else if (e === 'gain' && focusPaused) { focusPaused = false; wantPlay = true; doPlay(); }
+    if (e === 'duck') { try { mv.volume = 0.3; } catch (x) {} }
+    else if (e === 'unduck' || e === 'gain') { try { mv.volume = 1; } catch (x) {} }
+    else if (e === 'loss') { if (playingNow()) { wantPlay = false; retries = 99; mv.pause(); } notified = false; }
   };
+  // פקודות מה-MediaSession של המערכת (מסך הרכב / כפתורי מדיה / התראה)
+  window.__aaMediaCmd = function (c) {
+    if (!cur) return; c = String(c);
+    if (c === 'play') { if (mv.paused || mv.ended) { wantPlay = true; retries = 0; if (mv.ended) mv.currentTime = 0; doPlay(); } }
+    else if (c === 'pause' || c === 'stop') { wantPlay = false; mv.pause(); }
+    else if (c === 'next') step(1, false);
+    else if (c === 'prev') step(-1, false);
+    else if (c.indexOf('seekby:') === 0) seekBy(+c.slice(7) || 0);
+    else if (c.indexOf('seek:') === 0) { var t = +c.slice(5); if (isFinite(t) && isFinite(mv.duration)) mv.currentTime = Math.max(0, Math.min(mv.duration - 0.5, t)); }
+  };
+  var sessTO = null;
+  function pushSession() {
+    if (SIM || !B || !B.mediaSession || sessTO) return;
+    sessTO = setTimeout(function () {
+      sessTO = null;
+      try {
+        var d = isFinite(mv.duration) && mv.duration > 0 ? mv.duration * 1000 : (cur && cur.duration) || 0;
+        var st = !cur ? 'stopped' : playingNow() ? (mv.readyState >= 3 ? 'playing' : 'buffering') : 'paused';
+        B.mediaSession(JSON.stringify({
+          state: st, type: cur ? cur.type : '', id: cur ? String(cur.id) : '', title: cur ? cur.title : '', artist: cur ? (cur.artist || cur.folder || '') : '', album: cur ? (cur.album || '') : '',
+          durationMs: Math.round(d), posMs: Math.round((mv.currentTime || 0) * 1000), hasPrev: op > 0 || S.repeat === 'all', hasNext: op < order.length - 1 || S.repeat === 'all'
+        }));
+      } catch (e) {}
+    }, 150);
+  }
   function renderCardsNow() { if (mode === 'ok') renderMain(); }
-  mv.addEventListener('play', function () { notifyPlaying(true); paintPlayBtn(); renderCardsNow(); });
-  mv.addEventListener('playing', function () { hideErr(); paintPlayBtn(); });
-  mv.addEventListener('pause', function () { paintPlayBtn(); savePos(); if (!wantPlay) notifyPlaying(false); renderCardsNow(); });
+  function clearStall() { if (stallTO) { clearTimeout(stallTO); stallTO = null; } }
+  // קובץ שנתקע (אין נתונים) → טוענים מחדש מאותה נקודה, עד 3 פעמים לשיר
+  function recover(why) {
+    if (!cur || !wantPlay || recoverTries >= 3) return;
+    recoverTries++;
+    var t = mv.currentTime || 0; pendingSeek = t > 3 ? t : 0;
+    try { mv.src = cur.src; mv.load(); } catch (e) {}
+    doPlay();
+  }
+  function onWait() {
+    pushSession();
+    if (!wantPlay || stallTO) return;
+    stallTO = setTimeout(function () { stallTO = null; if (cur && wantPlay && !mv.paused && mv.readyState < 3) recover('stall'); }, 5000);
+  }
+  mv.addEventListener('waiting', onWait);
+  mv.addEventListener('stalled', onWait);
+  mv.addEventListener('play', function () { notifyPlaying(true); paintPlayBtn(); renderCardsNow(); pushSession(); });
+  mv.addEventListener('playing', function () { hideErr(); paintPlayBtn(); clearStall(); if (!playingAt) playingAt = Date.now(); pushSession(); });
+  mv.addEventListener('canplay', function () { clearStall(); });
+  mv.addEventListener('pause', function () {
+    paintPlayBtn(); savePos(); playingAt = 0; if (!wantPlay) notifyPlaying(false); renderCardsNow(); pushSession();
+    // נעצר בלי שביקשו (לא סוף שיר, לא קפיצה, לא שגיאה): מנסים להמשיך, עד 4 פעמים ברצף
+    if (cur && wantPlay && !mv.ended && !mv.seeking && retries < 4 && $('perr').classList.contains('hidden')) {
+      var n = ++retries;
+      setTimeout(function () { if (cur && wantPlay && mv.paused && !mv.ended) doPlay(); }, 300 + 500 * n);
+    }
+  });
+  mv.addEventListener('seeked', pushSession);
+  mv.addEventListener('loadedmetadata', pushSession);
   mv.addEventListener('ended', function () { if (S.repeat === 'one') { mv.currentTime = 0; doPlay(); return; } step(1, true); });
-  mv.addEventListener('timeupdate', paintTime);
-  mv.addEventListener('durationchange', paintTime);
+  mv.addEventListener('timeupdate', function () { paintTime(); if (playingAt && Date.now() - playingAt > 10000) { retries = 0; recoverTries = 0; } });
+  mv.addEventListener('durationchange', function () { paintTime(); pushSession(); });
   mv.addEventListener('error', function () {
     if (!cur || !mv.getAttribute('src')) return;
+    if (mv.error && mv.error.code === 2 && recoverTries < 2 && (mv.currentTime || 0) > 0.5) { recover('net'); return; }
     showErr('לא ניתן לנגן את הקובץ הזה' + (cur.mime ? ' (' + cur.mime + ')' : ''));
     if (op < order.length - 1) setTimeout(function () { if (!$('perr').classList.contains('hidden')) step(1, true); }, 4000);
   });
-  // שמע ממשיך כשהווידאו מכוסה: אם הנגן נעצר מעצמו (בלי שביקשו), מנגנים שוב
+  // גיבוי: אם הנגן נעצר מעצמו כשביקשו שינגן והאירוע 'pause' לא הגיע/נוצל, מנסים שוב (מוגבל, לא לולאה)
   var pausedSince = 0;
   setInterval(function () {
-    if (cur && wantPlay && mv.paused && !mv.ended && mv.readyState >= 2 && $('perr').classList.contains('hidden')) {
-      if (!pausedSince) pausedSince = Date.now(); else if (Date.now() - pausedSince > 1500) { doPlay(); pausedSince = 0; }
+    if (cur && wantPlay && mv.paused && !mv.ended && mv.readyState >= 2 && retries < 4 && $('perr').classList.contains('hidden')) {
+      if (!pausedSince) pausedSince = Date.now(); else if (Date.now() - pausedSince > 2500) { retries++; doPlay(); pausedSince = 0; }
     } else pausedSince = 0;
   }, 500);
   function showErr(msg) { $('perrTxt').textContent = msg; $('perr').classList.remove('hidden'); }
@@ -431,7 +492,7 @@
     $('repBtn').classList.toggle('on', S.repeat !== 'off');
     $('repBtn').textContent = S.repeat === 'one' ? '🔂 חזרה: שיר אחד' : S.repeat === 'all' ? '🔁 חזרה: הכול' : '🔁 חזרה: כבוי';
     $('spdNote').classList.toggle('hidden', !(v && !locked && !speedKnown()));
-    paintPlayBtn(); paintTime(); paintMini();
+    paintPlayBtn(); paintTime(); paintMini(); pushSession();
   }
   $('artImg').addEventListener('error', function () { this.style.display = 'none'; });
   setInterval(function () { if (cur && isVideo() && !locked) $('spdNote').classList.toggle('hidden', speedKnown()); }, 1500);
