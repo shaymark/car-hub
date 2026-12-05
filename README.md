@@ -1,5 +1,5 @@
 # Car Hub
-Static landing page for the Car Hub Android Auto app: big tiles for points of interest, weather, food map, «כמה חסכת», a one-tap «משטרה» siren, «גאדג'טים של סוכן», Endless Road, the 10 km clock, Memory, 2048 and Sushi on the Table.
+Static landing page for the Car Hub Android Auto app: big tiles for points of interest, weather, food map, «כמה חסכת», «גאדג'טים של סוכן», Endless Road, the 10 km clock, Memory, 2048 and Sushi on the Table.
 Plain HTML/CSS/JS, no build step. Deployed on Vercel as project `biobeat-car-hub`.
 
 ## אוכל בדרך (/foodmap)
@@ -15,14 +15,9 @@ Plain HTML/CSS/JS, no build step. Deployed on Vercel as project `biobeat-car-hub
 - Game: coin heap (₪1 coins, ₪50 notes), +₪1 tink, +₪5 pop + ka-ching + optional spoken line (AACar.speak / Web Speech), 🔥 streak (minutes from the floor to 90, broken after 5 s above 90), 🏆 best session, lifetime total; session resumes if reopened within 20 min.
 - Demo: `?sim=speed`, `?sim=hw6` or `?sim=crawl`, `&x=10` time multiplier.
 
-## משטרה (/police)
-- Home tile «משטרה» plays a siren immediately on tap (no navigation). A floating 🚓 «משטרה» button on the /poi/, /foodmap/ and /money/ drive screens does the same. Second tap stops; otherwise it ends after ~3.8 s.
-- Sound is synthesized in the page with Web Audio (slow wail, then a short yelp). No audio file. A red/blue edge flash runs while it plays. Shared code: police/siren.js and police/siren.css.
-- The Android WebView already allows media without a gesture (`mediaPlaybackRequiresUserGesture = false`); the tap also resumes the audio context, so no app update is required.
-
 ## גאדג'טים של סוכן (/spy)
 - Home tile «גאדג'טים של סוכן» opens a 4×4 grid of large gadget buttons over a rear-view night-drive stage. One tap plays a full-stage animation and a synthesized Web Audio effect (no audio files). Everything is on-screen only — nothing happens to a real car.
-- Gadgets: swap license plate (Israeli-style plate cycling funny numbers), spikes, missiles, nitro, oil slick, smoke screen, ejector seat, rocket wings, invisibility cloak, radar jammer, machine guns, grappling hook, submarine mode, energy shield, police siren (same Web Audio wail as the משטרה tile), laser.
+- Gadgets: swap license plate (Israeli-style plate cycling funny numbers), spikes, missiles, nitro, oil slick, smoke screen, ejector seat, rocket wings, invisibility cloak, radar jammer, machine guns, grappling hook, submarine mode, energy shield, police siren (on-screen gadget only; uses the page’s own Web Audio fallback), laser.
 - A ⚡ charge meter is spent by each gadget and refills on its own; each button also has a short cooldown. Banner + toast for empty charge. Disclaimer on the stage: «הכל על המסך בלבד».
 
 ## קריוקי (/karaoke)
