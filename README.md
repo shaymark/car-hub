@@ -59,3 +59,8 @@ Plain HTML/CSS/JS, no build step. Deployed on Vercel as project `biobeat-car-hub
 - הערה: אפליקציה בסטטוס Testing – ה-refresh token פג אחרי 7 ימים (המסך יציג «ההתחברות פגה» וכפתור התחברות מחדש). ב-Publish (אזהרת "unverified" – תקין לשימוש אישי) אין תפוגה כזו.
 - WebView: עוגיות נשמרות כברירת מחדל (אין ניקוי עוגיות באפליקציה) – אין צורך בשינוי APK.
 - בדיקות: שרת Google מדומה + דפדפן headless (נשמרו מחוץ ל-repo ב-/workspace/yt-signin-work).
+
+## שיקוף מסך (/mirror)
+- Home tile «🪞 שיקוף מסך» → /mirror/: view-only mirror of the phone screen on the car display (app v2.14+, `AACar.smStart/smStop/smPause/smRect/smState`). The app draws the picture natively over `#fbox`; the page shows the states («▶ התחל שיקוף», «אשר בטלפון את שיתוף המסך», stopped/denied/error messages), the ⛶ fullscreen button (tap shows ✕, Back exits first), «⏹ עצור שיקוף», and the note that protected apps appear black.
+- Speed lock (same as YouTube): > 30 km/h covers the frame and calls `smPause(true)` (capture paused); unlock ≤ 25 or 6 s in 25–30. `pagehide` → `smStop`. The page polls `smState` every 400 ms (also the app's heartbeat; 12 s silence stops the capture).
+- Demo: `?sim=stop` / `?sim=fast`. Without the app: «צריך את אפליקציית BioBeat Pulse 2.14 ומעלה».
