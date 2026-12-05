@@ -24,7 +24,7 @@
       try { var prev = JSON.parse(sessionStorage.getItem(key) || 'null');
       if (!(prev && prev.data && prev.data.hourly)) sessionStorage.setItem(key, JSON.stringify({ t: Date.now(), data: d })); } catch (e) {}
       paint(d.current, label);
-    }).catch(function () {});
+    }).catch(function () { if (!done) sub.textContent = 'אין חיבור לאינטרנט'; });
   }
   function paint(cur, label) {
     var w = iconOf(cur.weather_code, cur.is_day === 1);
@@ -52,4 +52,5 @@
     } else onFix(FALLBACK, 'fallback');
   }, 1500);
   setTimeout(function () { if (!fix) onFix(FALLBACK, 'fallback'); }, 5000);
+  window.addEventListener('online', function () { if (fix && !done) apply(fix.lat, fix.lon, ''); });
 })();

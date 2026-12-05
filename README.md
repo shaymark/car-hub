@@ -64,3 +64,9 @@ Plain HTML/CSS/JS, no build step. Deployed on Vercel as project `biobeat-car-hub
 - Home tile «🪞 שיקוף מסך» → /mirror/: view-only mirror of the phone screen on the car display (app v2.14+, `AACar.smStart/smStop/smPause/smRect/smState`). The app draws the picture natively over `#fbox`; the page shows the states («▶ התחל שיקוף», «אשר בטלפון את שיתוף המסך», stopped/denied/error messages), the ⛶ fullscreen button (tap shows ✕, Back exits first), «⏹ עצור שיקוף», and the note that protected apps appear black.
 - Speed lock (same as YouTube): > 30 km/h covers the frame and calls `smPause(true)` (capture paused); unlock ≤ 25 or 6 s in 25–30. `pagehide` → `smStop`. The page polls `smState` every 400 ms (also the app's heartbeat; 12 s silence stops the capture).
 - Demo: `?sim=stop` / `?sim=fast`. Without the app: «צריך את אפליקציית BioBeat Pulse 2.14 ומעלה».
+
+## Offline (BioBeat Pulse app 2.15+)
+The Android app serves this site from a local cache when there is no internet (and from a copy bundled in the APK on a first launch without internet).
+`offline-manifest.json` lists every static file (path, sha1, size); the app re-checks it whenever it is online and downloads whatever changed.
+**Before every deploy run `python3 tools/gen-offline-manifest.py`** and deploy the regenerated `offline-manifest.json` with the other files.
+Pages that need the internet (YouTube, weather, song recognition, City Pulse) show a Hebrew "אין חיבור לאינטרנט" message and recover on their own.

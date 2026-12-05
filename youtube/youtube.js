@@ -29,6 +29,11 @@
   var A = { sec: '', items: [], next: '', pid: '', ptitle: '', status: 'idle', err: '', plist: [], more: false };
   var login = { st: 'idle', code: '', url: '', dc: '', interval: 5, until: 0, timer: null, msg: '', errs: 0 };
   var acctDepth = 0, outArm = 0;
+  // אופליין: navigator.onLine=false או כשל רשת. הודעה ידידותית ושחזור אוטומטי כשהחיבור חוזר.
+  function offline() { return navigator.onLine === false; }
+  var netErr = false, perrNet = false;
+  (function () { var st = document.createElement('style'); st.textContent = '.offnote{max-width:min(96vw,1400px);margin:0 auto 2.4vh;padding:1.8vh 3vh;border-radius:2.4vh;background:#2a2410;border:.3vh solid #6b5a1a;color:#ffe08a;font-size:3vh;font-weight:800;text-align:center;line-height:1.3}'; document.head.appendChild(st); })();
+  function offNote() { return offline() ? '<div class="offnote">📡 אין חיבור לאינטרנט – יוטיוב צריך אינטרנט. הכול יחזור לעבוד לבד כשהחיבור יחזור</div>' : ''; }
 
   // ---------- speed ----------
   var kmh = null, rawKmh = null, lastFresh = 0, lastTime = null, prev = null, lastNative = 0, src = null;
@@ -126,14 +131,15 @@
     var m = $('main'), h = '';
     if (view === 'acct') { m.innerHTML = acctHtml(); return; }
     if (view === 'results' || (view === 'home' && status !== 'idle' && query)) {
-      h += acctBlock();
+      h += offNote() + acctBlock();
       h += '<div class="sec">תוצאות עבור «' + esc(query) + '»</div>';
       if (status === 'loading') h += '<div class="state"><div class="spin"></div><br>מחפש…</div>';
-      else if (status === 'err') h += '<div class="state">' + esc(errMsg || 'החיפוש נכשל') + '<small>בדוק חיבור אינטרנט בטלפון ונסה שוב</small><br><button class="btn" type="button" id="retryBtn">נסה שוב ↻</button></div>';
+      else if (status === 'err') h += '<div class="state">' + esc(errMsg || 'החיפוש נכשל') + '<small>' + (netErr ? 'החיפוש יתחדש לבד כשהחיבור יחזור' : 'בדוק חיבור אינטרנט בטלפון ונסה שוב') + '</small><br><button class="btn" type="button" id="retryBtn">נסה שוב ↻</button></div>';
       else if (!items.length) h += '<div class="state">לא נמצאו סרטונים<small>נסה מילים אחרות</small></div>';
       else h += '<div class="cards">' + items.map(function (v, i) { return cardHtml(v, i, 'r'); }).join('') + '</div>';
       h += '<button class="big-search" type="button" id="newSearch">🔍 חיפוש חדש</button>';
     } else {
+      h += offNote();
       h += '<button class="big-search" type="button" id="newSearch">🔍 חיפוש ביוטיוב</button>';
       h += acctBlock();
       if (H.v.length) { h += '<div class="sec">נצפו לאחרונה</div><div class="cards">' + H.v.map(function (v, i) { return cardHtml(v, i, 'h'); }).join('') + '</div>'; }
@@ -190,14 +196,15 @@
   var searchSeq = 0;
   function doSearch(q) {
     if (locked) return;
-    query = q; view = 'results'; status = 'loading'; items = []; errMsg = ''; pushQ(q); setTyping(false); renderMain();
+    query = q; view = 'results'; status = 'loading'; items = []; errMsg = ''; netErr = false; pushQ(q); setTyping(false); renderMain();
     var my = ++searchSeq;
+    if (offline()) { status = 'err'; netErr = true; errMsg = 'אין חיבור לאינטרנט'; renderMain(); return; }
     searchVia(q).then(function (list) {
       if (my !== searchSeq) return;
-      items = list; status = 'ok'; renderMain();
+      items = list; status = 'ok'; netErr = false; renderMain();
     }, function (e) {
       if (my !== searchSeq) return;
-      status = 'err'; errMsg = 'החיפוש ביוטיוב לא זמין כרגע'; renderMain();
+      netErr = offline(); status = 'err'; errMsg = netErr ? 'אין חיבור לאינטרנט' : 'החיפוש ביוטיוב לא זמין כרגע'; renderMain();
     });
   }
   function fetchJson(url, ms) {
@@ -257,7 +264,8 @@
     setCur(v); pushV(v); hideErr(); showLoad(true); wantPlay = true; pstate = -1;
     if (!locked) { try { window.scrollTo(0, 0); } catch (e) {} }
     loadApi(function (ok) {
-      if (!ok) { showErr('לא ניתן לטעון את נגן יוטיוב. בדוק חיבור אינטרנט'); return; }
+      if (!ok) { perrNet = true; showErr(offline() ? 'אין חיבור לאינטרנט – הסרטון יתנגן כשהחיבור יחזור' : 'לא ניתן לטעון את נגן יוטיוב. בדוק חיבור אינטרנט'); return; }
+      perrNet = false;
       if (player && ready) { try { player.loadVideoById(v.id); } catch (e) {} return; }
       if (player) { return; }
       var origin = location.protocol.indexOf('http') === 0 ? location.origin : undefined;
@@ -636,6 +644,14 @@
     if (v) { playItem({ id: v, t: Q.get('t') || v, c: Q.get('c') || '', d: '' }); }
   }
   window.addEventListener('pagehide', stopLogin);
+  window.addEventListener('offline', function () { if (view === 'home' || view === 'results') renderMain(); });
+  window.addEventListener('online', function () {
+    loadStatus();
+    if ((view === 'home' || view === 'results') && !(status === 'err' && netErr && query)) renderMain();
+    if (status === 'err' && netErr && query && (view === 'results' || view === 'home')) doSearch(query);
+    if (perrNet && cur && !$('perr').classList.contains('hidden')) { perrNet = false; hideErr(); playItem(cur, queue, qi); }
+    if (view === 'acct' && A.status === 'err' && A.err === 'net') openSection(A.sec, { pid: A.pid, title: A.ptitle, fresh: true });
+  });
   window.__yt = { state: function () { return { locked: locked, kmh: kmh, view: view, cur: cur && cur.id, pstate: pstate, status: status, n: items.length, err: lastErr, acct: { enabled: acc.enabled, signedIn: acc.signedIn, name: acc.name, sec: A.sec, n: A.items.length, login: login.st, code: login.code }, fs: fs, fsChrome: fsChrome, wantPlay: wantPlay }; }, feed: function (v) { feed(v, 'test'); }, lock: function () { return locked; } };
   init();
 })();

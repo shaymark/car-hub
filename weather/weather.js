@@ -141,6 +141,7 @@
         lastFetchAt = Date.now();
         lastFetchLL = { lat: lat, lon: lon };
         try { sessionStorage.setItem(cacheKey(lat, lon), JSON.stringify({ t: lastFetchAt, data: data })); } catch (e) {}
+        try { localStorage.setItem('bb_wx_last', JSON.stringify({ t: lastFetchAt, lat: lat, lon: lon, data: data })); } catch (e) {}
         fetching = false;
         maybePlace(true);
         paint();
@@ -149,8 +150,12 @@
         fetching = false;
         var cached = null;
         try { cached = JSON.parse(sessionStorage.getItem(cacheKey(lat, lon)) || 'null'); } catch (e) {}
-        if (cached && cached.data && cached.data.current && cached.data.hourly && cached.data.daily) { weather = cached.data; paint(); toast('מוצגת תחזית שמורה, הרשת לא זמינה'); }
-        else showStatus('לא הצלחנו לטעון את התחזית. בדקו את החיבור ונסו שוב.', true);
+        if (!(cached && cached.data)) {   // תחזית אחרונה מהשמירה הקבועה (עד 12 שעות, באותו אזור)
+          try { var ls = JSON.parse(localStorage.getItem('bb_wx_last') || 'null');
+            if (ls && ls.data && Date.now() - ls.t < 12 * 3600 * 1000 && Math.abs(ls.lat - lat) < 0.3 && Math.abs(ls.lon - lon) < 0.3) cached = ls; } catch (e) {}
+        }
+        if (cached && cached.data && cached.data.current && cached.data.hourly && cached.data.daily) { weather = cached.data; paint(); toast('מוצגת תחזית שמורה – אין חיבור לאינטרנט'); }
+        else showStatus('אין חיבור לאינטרנט. התחזית תופיע לבד כשהחיבור יחזור.', true);
       });
   }
 
@@ -382,4 +387,7 @@
   setInterval(function () { if (fix && !fetching) maybeLoad(false); }, 30000);
   try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(function () {}); } catch (e) {}
   window.__wx = { get fix() { return fix; }, get source() { return source; }, get weather() { return weather; }, get place() { return placeName; } };
+  // אופליין: כשהחיבור חוזר (או כל חצי דקה) מנסים שוב לבד
+  window.addEventListener('online', function () { if (fix) { fetching = false; loadWeather(); } });
+  setInterval(function () { if (fix && !fetching && (!weather || $('status') && !$('status').classList.contains('hidden'))) loadWeather(); }, 30000);
 })();

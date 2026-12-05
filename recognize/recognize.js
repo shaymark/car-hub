@@ -166,9 +166,12 @@
   }
   function busyUi() { clearTimers(); setLevel(0); big('🔍', 'מזהה…', 'מחפש את השיר'); $('sub').textContent = 'מזהה…'; setState('busy'); }
 
+  var offMsg = false;
+  window.addEventListener('online', function () { if (offMsg && state === 'msg') { offMsg = false; idle(); } });
   function start() {
     if (state === 'listen' || state === 'busy') return;
     if (SIM) return startSim();
+    if (navigator.onLine === false) { offMsg = true; return msg('📡', 'אין חיבור לאינטרנט', 'זיהוי שירים צריך אינטרנט. הזיהוי יחזור לעבוד כשהחיבור יחזור.', [AGAIN, BACK]); }
     if (B && typeof B.recordClip === 'function') return startNative();
     if (B) return msg('⬆️', 'צריך לעדכן את האפליקציה', 'זיהוי שירים דורש את BioBeat Pulse בגרסה 2.9 ומעלה.\nהתקינו את הגרסה החדשה ופתחו שוב את המסך.', [BACK]);
     if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia && (window.AudioContext || window.webkitAudioContext)) return startWeb();
