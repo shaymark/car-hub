@@ -149,3 +149,9 @@ body.locked .vinfo .wt{font-size:4.6vh}
 .xcbar i{display:block;height:100%;width:4%;background:linear-gradient(90deg,#12a58a,#7ff0d6);border-radius:2vh;transition:width .5s}
 .xcp{font-size:3.2vh;font-weight:800;min-height:3.4vh}
 .xc .btn{font-size:3vh;min-height:max(7vh,48px)}
+
+/* אבחון */
+.prow{gap:2vh;align-items:center}
+.dgb{font-size:2.8vh;min-height:max(7vh,46px);padding:.8vh 2.4vh;margin-inline-start:auto;background:#1f4750;color:#cfe}
+.dgb.on{background:#3fe0c2;color:#062}
+.diag{white-space:pre-wrap;word-break:break-all;font:1.9vh/1.35 ui-monospace,Menlo,Consolas,monospace;background:#05090b;color:#9ef0d8;border:.2vh solid #1f4750;border-radius:1.6vh;padding:1.4vh;margin:1.2vh 0;max-height:46vh;overflow:auto;text-align:left}

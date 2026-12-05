@@ -16,7 +16,7 @@
 </div>
 
 <section id="player" class="player hidden" aria-live="polite">
-  <div class="prow"><button class="btn pback" type="button" id="pback">→ חזרה לרשימה</button></div>
+  <div class="prow"><button class="btn pback" type="button" id="pback">→ חזרה לרשימה</button><button class="btn dgb" type="button" id="diagBtn" aria-label="אבחון">ℹ️ אבחון</button></div>
   <div class="pbox" id="pbox">
     <video id="mv" playsinline preload="metadata"></video>
     <div class="cover hidden" id="cover">
@@ -35,6 +35,7 @@
   </div>
   <div class="vinfo" id="vinfo"><div class="wt" id="vTitle"></div><div class="wc" id="vSub"></div></div>
   <div class="xc hidden" id="xc"><div class="spin"></div><b id="xcTxt">ממיר את הסרטון…</b><small id="xcSub"></small><div class="xcbar"><i id="xcFill"></i></div><div class="xcp" id="xcPct"></div><div class="eb"><button class="btn" type="button" id="xcCancel">ביטול</button></div></div>
+  <pre class="diag hidden" id="diag" dir="ltr"></pre>
   <div class="perr hidden" id="perr"><b id="perrTxt">לא ניתן לנגן את הקובץ הזה</b><div class="eb"><button class="btn" type="button" id="perrNext">הבא ⏭</button><button class="btn" type="button" id="perrClose">סגור</button></div></div>
   <div class="spdnote hidden" id="spdNote">אין נתוני מהירות – הווידאו גלוי, ההסתרה בנסיעה לא פעילה</div>
   <div class="seekrow" dir="ltr"><span id="tCur">0:00</span><div class="seek" id="seek"><i id="seekFill"></i></div><span id="tDur">0:00</span></div>
