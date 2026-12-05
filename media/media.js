@@ -17,7 +17,7 @@
   var hasBridge = !!B, hasMedia = !!(B && typeof B.listMedia === 'function' && typeof B.mediaAccess === 'function');
   var LS = 'bb_media_v1';
   var S = (function () { try { return JSON.parse(localStorage.getItem(LS) || '{}') || {}; } catch (e) { return {}; } })();
-  S.pos = S.pos || {}; S.sort = S.sort || 'recent'; S.tab = S.tab || 'audio'; S.repeat = S.repeat || 'off'; S.qs = S.qs || [];
+  S.xc = S.xc || {}; S.pos = S.pos || {}; S.sort = S.sort || 'recent'; S.tab = S.tab || 'audio'; S.repeat = S.repeat || 'off'; S.qs = S.qs || [];
   function save() { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {} }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function fmt(s) { s = Math.max(0, Math.floor(s || 0)); var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ':' + (m < 10 ? '0' : '') + m : m) + ':' + (x < 10 ? '0' : '') + x; }
@@ -31,6 +31,7 @@
   var cur = null, queue = [], order = [], op = -1;
   var locked = false, belowSince = null, wantPlay = false;
   var mv = $('mv');
+  var minimized = false;           // וידאו/נגן מכווץ לסרגל התחתון (חזרה לרשימה בלי לעצור)
 
   // ---------- speed (same rules as /youtube/) ----------
   var kmh = null, rawKmh = null, lastFresh = 0, lastTime = null, prev = null, lastNative = 0;
@@ -321,23 +322,29 @@
   }
   function playFrom(list, idx, startAt) {
     if (!list.length) return;
-    queue = list.slice(); buildOrder(idx); load(queue[order[op]], startAt, true);
+    queue = list.slice(); buildOrder(idx); minimized = false; load(queue[order[op]], startAt, true);
+    if (isVideo()) pushView('player');
     if (!locked || !isVideo()) { try { window.scrollTo(0, 0); } catch (e) {} }
   }
   var pendingSeek = 0;
   function load(it, startAt, play) {
     savePos();
-    cur = it; hideErr(); recoverTries = 0; retries = 0; clearStall();
+    cancelXcode(); cur = it; hideErr(); recoverTries = 0; retries = 0; clearStall(); xcTried = false; noPicTO && clearTimeout(noPicTO);
     var p = startAt != null ? startAt : (S.pos[key(it)] || 0);
     pendingSeek = p > 3 ? p : 0;
-    mv.src = it.src;
-    try { mv.load(); } catch (e) {}
     wantPlay = !!play;
-    if (play) doPlay();
+    // סרטון מצלמה שכבר הוסב בעבר (או שאין לו מפענח במערכת) → ישר לעותק H.264; אחרת מנסים את הקובץ המקורי
+    if (it.type === 'video' && !SIM && B && B.prepareVideo && (S.xc[key(it)] || noPlatformDecoder(it))) { startXcode(it, 'known'); }
+    else {
+      mv.src = it.src;
+      try { mv.load(); } catch (e) {}
+      if (play) doPlay();
+    }
     S.last = { type: it.type, id: it.id, pos: pendingSeek || 0, title: it.title }; save();
     paintPlayer(); renderMain();
   }
   mv.addEventListener('loadedmetadata', function () {
+    watchPicture();
     if (pendingSeek && isFinite(mv.duration) && pendingSeek < mv.duration - 3) { try { mv.currentTime = pendingSeek; } catch (e) {} }
     pendingSeek = 0; paintTime();
   });
@@ -361,8 +368,8 @@
   }
   function seekBy(s) { if (!cur || !isFinite(mv.duration)) return; mv.currentTime = Math.max(0, Math.min(mv.duration - 0.5, mv.currentTime + s)); }
   function closePlayer() {
-    savePos(); wantPlay = false; try { mv.pause(); mv.removeAttribute('src'); mv.load(); } catch (e) {}
-    cur = null; queue = []; order = []; op = -1; notifyPlaying(false); try { if (B && B.mediaStop) B.mediaStop(); } catch (e) {}
+    savePos(); wantPlay = false; cancelXcode(); hideErr(); try { mv.pause(); mv.removeAttribute('src'); mv.load(); } catch (e) {}
+    minimized = false; cur = null; queue = []; order = []; op = -1; notifyPlaying(false); try { if (B && B.mediaStop) B.mediaStop(); } catch (e) {}
     clearStall(); mv.volume = 1;
     paintPlayer(); renderMain();
   }
@@ -420,12 +427,87 @@
   }
   function renderCardsNow() { if (mode === 'ok') renderMain(); }
   function clearStall() { if (stallTO) { clearTimeout(stallTO); stallTO = null; } }
+
+  // ---------- סרטוני מצלמה (HEVC / HDR / 4K-8K) שה-WebView לא מצליח לפענח (אפליקציה 2.11+) ----------
+  // סימנים: שגיאת פענוח, או שמע בלי תמונה (videoWidth=0 / אפס פריימים), או שאין מפענח במערכת (videoInfo).
+  // במקרה כזה האפליקציה ממירה את הסרטון הזה לעותק H.264 SDR (עד 720p) במטמון, והנגן ממשיך משם. הקובץ המקורי לא משתנה.
+  var xcTried = false, xcRunning = false, xcSrc = null, xcTimer = null, noPicTO = null;
+  function canXcode() { return !!(B && typeof B.prepareVideo === 'function' && typeof B.prepareStatus === 'function'); }
+  function infoOf(it) {
+    if (it._info !== undefined) return it._info;
+    var r = null; try { if (B && typeof B.videoInfo === 'function') { r = parse(B.videoInfo(String(it.id))); if (!r.ok) r = null; } } catch (e) {}
+    return (it._info = r);
+  }
+  function noPlatformDecoder(it) { var i = infoOf(it); return !!(i && i.platformDecoder === false); }
+  function codecName(it) {
+    var i = infoOf(it), m = i && i.mime || '';
+    var n = /hevc|h265/i.test(m) ? 'HEVC' : /av01/i.test(m) ? 'AV1' : /avc|h264/i.test(m) ? 'H.264' : /vp9/i.test(m) ? 'VP9' : '';
+    return [n, i && i.hdr ? 'HDR' : '', i && i.w && i.h ? Math.max(i.w, i.h) + '×' + Math.min(i.w, i.h) : ''].filter(Boolean).join(' · ');
+  }
+  function showXc(pct, txt) {
+    var x = $('xc'); x.classList.remove('hidden'); hideErr();
+    $('xcTxt').textContent = txt || 'ממיר את הסרטון לפורמט שהנגן יודע להציג…';
+    $('xcPct').textContent = pct > 0 ? pct + '%' : '';
+    $('xcFill').style.width = (pct > 0 ? pct : 4) + '%';
+    var cn = cur && codecName(cur); $('xcSub').textContent = (cn ? cn + ' · ' : '') + 'ההמרה פעם אחת, אחר כך הסרטון נפתח מיד';
+    if (minimized) { minimized = false; paintPlayer(); }
+  }
+  function hideXc() { $('xc').classList.add('hidden'); }
+  function startXcode(it, why) {
+    if (xcRunning || !canXcode()) return;
+    xcTried = true; xcRunning = true; xcSrc = null; clearStall();
+    try { mv.pause(); mv.removeAttribute('src'); mv.load(); } catch (e) {}
+    showXc(0);
+    var id = String(it.id), r = {}; try { r = parse(B.prepareVideo(id)); } catch (e) {}
+    if (!r.state) { xcFail(it, why); return; }
+    (function poll() {
+      xcTimer = setTimeout(function () {
+        if (!xcRunning || cur !== it) return;
+        var st = {}; try { st = parse(B.prepareStatus(id)); } catch (e) {}
+        if (st.state === 'done' && st.src) {
+          xcRunning = false; xcSrc = st.src; S.xc[key(it)] = 1; save(); hideXc();
+          mv.src = st.src; try { mv.load(); } catch (e) {}
+          if (wantPlay) doPlay();
+        } else if (st.state === 'running') { showXc(+st.pct || 0); poll(); }
+        else xcFail(it, why, st.error);
+      }, 700);
+    })();
+  }
+  function xcFail(it, why, err) {
+    xcRunning = false; hideXc();
+    if (why === 'known') {          // ההמרה לא הצליחה → מנסים את הקובץ המקורי כמוצא אחרון
+      mv.src = it.src; try { mv.load(); } catch (e) {}
+      if (wantPlay) doPlay(); return;
+    }
+    var cn = codecName(it);
+    showErr('לא ניתן להציג את הסרטון הזה' + (cn ? ' (' + cn + ')' : '') + '. ההמרה נכשלה' + (err ? ': ' + err : '') + '.');
+  }
+  function cancelXcode() {
+    var was = xcRunning;
+    xcRunning = false; xcSrc = null; if (xcTimer) { clearTimeout(xcTimer); xcTimer = null; }
+    hideXc();
+    if (was) { try { B.cancelPrepare && B.cancelPrepare(); } catch (e) {} }
+  }
+  // שמע בלי תמונה: אחרי טעינת המטא-דאטה בודקים אם הווידאו באמת מפוענח
+  function watchPicture() {
+    if (noPicTO) clearTimeout(noPicTO);
+    if (!cur || cur.type !== 'video' || xcTried || xcRunning || !canXcode()) return;
+    var me = cur;
+    noPicTO = setTimeout(function () {
+      if (cur !== me || xcTried || xcRunning || !wantPlay) return;
+      var noPic = mv.videoWidth === 0;
+      if (!noPic && !document.hidden && !minimized && mv.currentTime > 1.5 && mv.getVideoPlaybackQuality) {
+        var q = mv.getVideoPlaybackQuality(); noPic = !!q && q.totalVideoFrames === 0;
+      }
+      if (noPic) startXcode(me, 'nopic');
+    }, 3000);
+  }
   // קובץ שנתקע (אין נתונים) → טוענים מחדש מאותה נקודה, עד 3 פעמים לשיר
   function recover(why) {
-    if (!cur || !wantPlay || recoverTries >= 3) return;
+    if (!cur || !wantPlay || recoverTries >= 3 || xcRunning) return;
     recoverTries++;
     var t = mv.currentTime || 0; pendingSeek = t > 3 ? t : 0;
-    try { mv.src = cur.src; mv.load(); } catch (e) {}
+    try { mv.src = xcSrc || cur.src; mv.load(); } catch (e) {}
     doPlay();
   }
   function onWait() {
@@ -454,7 +536,9 @@
   mv.addEventListener('error', function () {
     if (!cur || !mv.getAttribute('src')) return;
     if (mv.error && mv.error.code === 2 && recoverTries < 2 && (mv.currentTime || 0) > 0.5) { recover('net'); return; }
-    showErr('לא ניתן לנגן את הקובץ הזה' + (cur.mime ? ' (' + cur.mime + ')' : ''));
+    if (cur.type === 'video' && !xcTried && canXcode() && (!mv.error || mv.error.code >= 3)) { startXcode(cur, 'error'); return; }
+    var cn0 = cur.type === 'video' ? codecName(cur) : '';
+    showErr('לא ניתן לנגן את הקובץ הזה' + (cn0 ? ' (' + cn0 + ')' : cur.mime ? ' (' + cur.mime + ')' : '') + (cur.type === 'video' && !canXcode() && !SIM ? '\nעדכנו את האפליקציה לגרסה 2.11 – היא יודעת להמיר סרטוני מצלמה (HEVC/HDR).' : ''));
     if (op < order.length - 1) setTimeout(function () { if (!$('perr').classList.contains('hidden')) step(1, true); }, 4000);
   });
   // גיבוי: אם הנגן נעצר מעצמו כשביקשו שינגן והאירוע 'pause' לא הגיע/נוצל, מנסים שוב (מוגבל, לא לולאה)
@@ -464,7 +548,7 @@
       if (!pausedSince) pausedSince = Date.now(); else if (Date.now() - pausedSince > 2500) { retries++; doPlay(); pausedSince = 0; }
     } else pausedSince = 0;
   }, 500);
-  function showErr(msg) { $('perrTxt').textContent = msg; $('perr').classList.remove('hidden'); }
+  function showErr(msg) { $('perrTxt').textContent = msg; $('perr').classList.remove('hidden'); if (minimized) { minimized = false; paintPlayer(); } }
   function hideErr() { $('perr').classList.add('hidden'); }
   function paintTime() {
     var d = isFinite(mv.duration) && mv.duration > 0 ? mv.duration : (cur && cur.duration ? cur.duration / 1000 : 0), t = pendingSeek || mv.currentTime || 0;
@@ -477,6 +561,7 @@
     $('player').classList.toggle('hidden', !on);
     document.body.classList.toggle('playing', on);
     $('player').classList.toggle('isv', v);
+    $('player').classList.toggle('min', minimized && on);
     $('abox').classList.toggle('hidden', v);
     $('vinfo').classList.toggle('hidden', !v);
     $('cover').classList.toggle('hidden', !(locked && v));
@@ -499,7 +584,7 @@
 
   var playerVisible = true;
   function paintMini() {
-    var show = !!cur && !typing && !playerVisible;
+    var show = !!cur && !typing && (minimized || !playerVisible);
     $('mini').classList.toggle('hidden', !show);
     $('miniT').textContent = cur ? (isVideo() && locked ? '🔊 ' : '') + cur.title : '';
   }
@@ -546,8 +631,30 @@
     renderMain(); paintSbox(); try { window.scrollTo(0, 0); } catch (e) {}
   }
 
+  // ---------- ניווט: היסטוריה (כפתור 'חזרה' של הטלפון) + כפתור חזרה על המסך (ברכב אין כפתור חזרה) ----------
+  // חזרה מסרטון = מכווצים לסרגל התחתון (הסרטון ממשיך כשמע) ונשארים ברשימה; חזרה מתיקייה = לכל התיקיות; רק אחר כך יוצאים מהאריח.
+  var hdepth = 0;
+  function pushView(k) { try { history.pushState({ md: k }, ''); hdepth++; } catch (e) {} }
+  function minimizeVideo() { if (cur && isVideo() && !minimized) { minimized = true; paintPlayer(); } }
+  function backToList() {
+    if (!cur) return;
+    minimized = true; paintPlayer();
+    try { window.scrollTo(0, 0); } catch (e) {}
+  }
+  function expandPlayer() {
+    if (!cur) return; var was = minimized; minimized = false; paintPlayer();
+    if (was && isVideo()) pushView('player');
+    try { window.scrollTo(0, 0); } catch (e) {}
+  }
+  window.addEventListener('popstate', function () {
+    hdepth = Math.max(0, hdepth - 1);
+    if (cur && isVideo() && !minimized) { minimized = true; paintPlayer(); try { window.scrollTo(0, 0); } catch (e) {} return; }
+    if (tab === 'folders' && folder) { folder = null; renderMain(); try { window.scrollTo(0, 0); } catch (e) {} return; }
+    if (hdepth > 0) { try { history.back(); } catch (e) {} }     // רשומות ישנות שכבר לא מייצגות מסך → מדלגים עד ליציאה
+  });
+
   // ---------- events ----------
-  function setTab(t) { tab = t; folder = null; S.tab = t; save(); renderAll(); try { window.scrollTo(0, 0); } catch (e) {} }
+  function setTab(t) { minimizeVideo(); tab = t; folder = null; S.tab = t; save(); renderAll(); try { window.scrollTo(0, 0); } catch (e) {} }
   function grant() {
     if (SIM) { $('main').insertAdjacentHTML('afterbegin', '<div class="note">בהדגמה אין חלון הרשאה</div>'); return; }
     try { B.requestMediaAccess(); } catch (e) {}
@@ -562,14 +669,14 @@
       var c = e.target.closest('[data-i]');
       if (c) { var it = shown[+c.getAttribute('data-i')]; if (!it) return; if (isCur(it)) { toggle(); return; } playFrom(shown, +c.getAttribute('data-i')); return; }
       var f = e.target.closest('[data-f]');
-      if (f) { var fo = folderCache[+f.getAttribute('data-f')]; if (fo) { folder = fo; search = ''; paintSbox(); renderMain(); try { window.scrollTo(0, 0); } catch (x) {} } return; }
+      if (f) { var fo = folderCache[+f.getAttribute('data-f')]; if (fo) { minimizeVideo(); folder = fo; pushView('folder'); search = ''; paintSbox(); renderMain(); try { window.scrollTo(0, 0); } catch (x) {} } return; }
       var s = e.target.closest('[data-sort]');
       if (s) { S.sort = s.getAttribute('data-sort'); save(); renderMain(); return; }
       var a = e.target.closest('[data-act]'); if (!a) return;
       var act = a.getAttribute('data-act');
       if (act === 'demo') location.href = '/media/?sim=1';
       else if (act === 'grant') grant();
-      else if (act === 'up') { folder = null; renderMain(); }
+      else if (act === 'up') { minimizeVideo(); folder = null; renderMain(); try { window.scrollTo(0, 0); } catch (x) {} }
       else if (act === 'clear') { search = ''; paintSbox(); renderMain(); }
       else if (act === 'all') { var l = visibleList(); if (l.length) { S.shuffle = false; save(); playFrom(l, 0, 0); } }
       else if (act === 'shufall') { var l2 = visibleList(); if (l2.length) { S.shuffle = true; save(); playFrom(l2, Math.floor(Math.random() * l2.length), 0); } }
@@ -596,7 +703,10 @@
     $('closeBtn').addEventListener('click', closePlayer);
     $('perrNext').addEventListener('click', function () { hideErr(); step(1); });
     $('perrClose').addEventListener('click', closePlayer);
-    $('miniUp').addEventListener('click', function () { try { window.scrollTo(0, 0); } catch (e) {} });
+    $('miniUp').addEventListener('click', expandPlayer);
+    $('pback').addEventListener('click', backToList);
+    $('xcCancel').addEventListener('click', closePlayer);
+    try { history.replaceState({ md: 'root' }, ''); } catch (e) {}
     $('shufBtn').addEventListener('click', function () {
       S.shuffle = !S.shuffle; save();
       if (cur && queue.length) buildOrder(order[op]);

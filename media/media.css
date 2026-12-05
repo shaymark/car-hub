@@ -135,3 +135,17 @@ body.locked .vinfo .wt{font-size:4.6vh}
   body.md{padding-top:22vh}
   body.md .top{flex-wrap:wrap;height:auto;padding:1vh 3vw}
 }
+
+/* חזרה לרשימה + כיווץ הנגן (הסרטון ממשיך כשמע) */
+.prow{display:flex;margin-bottom:1.4vh}
+.pback{font-size:3.4vh;min-height:max(8.5vh,54px);padding:1vh 3.4vh;background:#12a58a;color:#fff;font-weight:800}
+.player.min{position:absolute;width:2px;height:2px;overflow:hidden;opacity:0;pointer-events:none;margin:0}
+/* המרת סרטון מצלמה (HEVC/HDR) */
+.xc{display:flex;flex-direction:column;align-items:center;gap:1.2vh;text-align:center;background:#10282e;border:.3vh solid #1f4750;border-radius:2.4vh;padding:3vh;margin:1.4vh 0}
+.xc b{font-size:3.8vh;font-weight:900}
+.xc small{font-size:2.6vh;opacity:.75}
+.xc .spin{margin:0}
+.xcbar{width:80%;height:2.4vh;background:rgba(255,255,255,.14);border-radius:2vh;overflow:hidden}
+.xcbar i{display:block;height:100%;width:4%;background:linear-gradient(90deg,#12a58a,#7ff0d6);border-radius:2vh;transition:width .5s}
+.xcp{font-size:3.2vh;font-weight:800;min-height:3.4vh}
+.xc .btn{font-size:3vh;min-height:max(7vh,48px)}
