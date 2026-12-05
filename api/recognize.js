@@ -59,7 +59,9 @@ module.exports = async (req, res) => {
   if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return send(res, 405, { ok: false, error: 'method' }); }
   if (req.headers['x-bb'] !== '1') return send(res, 403, { ok: false, error: 'forbidden' });
   const origin = req.headers.origin;
-  if (origin && !/^https:\/\/(biobeat-car-hub[a-z0-9-]*\.vercel\.app|localhost(:\d+)?)$/i.test(origin) && !/^http:\/\/localhost(:\d+)?$/i.test(origin))
+  // Production aliases plus their Vercel preview hosts, and localhost for dev.
+  const allowed = /^https:\/\/((biobeat-car-hub|car-hub-il)(\.vercel\.app|-[a-z0-9-]+\.vercel\.app)|localhost(?::\d+)?)$/i;
+  if (origin && !allowed.test(origin) && !/^http:\/\/localhost(?::\d+)?$/i.test(origin))
     return send(res, 403, { ok: false, error: 'forbidden' });
   const token = process.env.AUDD_API_TOKEN;
   if (!token) return send(res, 503, { ok: false, error: 'not_configured' });
