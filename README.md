@@ -1,5 +1,5 @@
-# BioBeat Car Hub
-Static landing page for the Android Auto WebView app: big tiles for City Pulse, points of interest, weather, food map, «כמה חסכת», a one-tap «משטרה» siren, «גאדג'טים של סוכן», Endless Road, the 10 km clock, Memory, 2048 and Sushi on the Table.
+# Car Hub
+Static landing page for the Car Hub Android Auto app: big tiles for points of interest, weather, food map, «כמה חסכת», a one-tap «משטרה» siren, «גאדג'טים של סוכן», Endless Road, the 10 km clock, Memory, 2048 and Sushi on the Table.
 Plain HTML/CSS/JS, no build step. Deployed on Vercel as project `biobeat-car-hub`.
 
 ## אוכל בדרך (/foodmap)
@@ -70,3 +70,5 @@ The Android app serves this site from a local cache when there is no internet (a
 `offline-manifest.json` lists every static file (path, sha1, size); the app re-checks it whenever it is online and downloads whatever changed.
 **Before every deploy run `python3 tools/gen-offline-manifest.py`** and deploy the regenerated `offline-manifest.json` with the other files.
 Pages that need the internet (YouTube, weather, song recognition, City Pulse) show a Hebrew "אין חיבור לאינטרנט" message and recover on their own.
+
+The Android app is called **Car Hub** (the City Pulse tile was removed). Icons: `/icon.svg`, `/icon-192.png`, `/icon-512.png`, `/apple-touch-icon.png`, `/favicon.ico`, and `/manifest.webmanifest`.
