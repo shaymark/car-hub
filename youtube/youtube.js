@@ -2,7 +2,9 @@
    נעילה בנסיעה: מעל 30 קמ"ש הווידאו מוסתר (השמע ממשיך) וגם החיפוש/התוצאות מוסתרים.
    מהירות: window.__aaLoc / אירוע carlocation / __carLocation (שדה speed במ'/ש' או נגזר מהמיקום), גיבוי navigator.geolocation,
    הדגמה: ?sim=stop (עומד) / ?sim=fast (62 קמ"ש); ?q=חיפוש ו-?v=מזהה&t=כותרת לפתיחה אוטומטית.
-   הקלט מהמסך ברכב הוא click בלבד, ולכן יש מקלדת עברית/אנגלית על המסך. */
+   הקלט מהמסך ברכב הוא click בלבד, ולכן יש מקלדת עברית/אנגלית על המסך.
+   מסך מלא: כפתור ⛶ / הקשה כפולה על המגן מעל ה-iframe (ה-iframe בולע נגיעות). CSS על #watch, בלי requestFullscreen.
+   נעילת הנסיעה נשארת גם במסך מלא. Back יוצא קודם ממסך מלא. */
 (function () {
   'use strict';
   var LOCK_KMH = 30, UNLOCK_KMH = 25, UNLOCK_HOLD_MS = 6000, FRESH_MS = 10000;
@@ -169,6 +171,7 @@
   }
   function openKbd() {
     if (locked) return;
+    if (fs) exitFs(false);
     view = 'kbd'; typed = ''; setTyping(true); buildKeys(); paintSugs(); renderMain();
   }
   function closeKbd() { view = query ? 'results' : 'home'; typed = ''; setTyping(false); renderMain(); }
@@ -289,6 +292,7 @@
   }
   function seekBy(s) { if (!player || !ready) return; try { var t = player.getCurrentTime() + s; player.seekTo(Math.max(0, t), true); } catch (e) {} }
   function closeVideo() {
+    if (fs) exitFs(false);
     wantPlay = false; try { if (player && ready) player.stopVideo(); } catch (e) {}
     cur = null; queue = []; qi = -1; hideErr(); showLoad(false);
     $('watch').classList.add('hidden'); $('cover').classList.add('hidden'); $('lockMsg').classList.toggle('hidden', !locked);
@@ -323,6 +327,43 @@
     new IntersectionObserver(function (es) { watchVisible = es[0].isIntersecting; paintMini(); }, { threshold: 0.15 }).observe($('watch'));
   }
 
+  // ---------- מסך מלא (CSS על #watch; המגן מעל ה-iframe קולט לחיצות כי ה-iframe בולע אותן) ----------
+  var fs = false, fsChrome = false, fsChromeTO = null, popIgnore = 0, lastTap = 0, tapTO = null;
+  function setFsChrome(on) {
+    fsChrome = !!(fs && on);
+    document.body.classList.toggle('fschrome', fsChrome);
+    $('fsExit').classList.toggle('hidden', !fsChrome);
+    clearTimeout(fsChromeTO);
+    if (fsChrome) fsChromeTO = setTimeout(function () { setFsChrome(false); }, 4000);
+    paintFsBtn();
+  }
+  function paintFsBtn() {
+    $('fsBtn').textContent = fs ? '⛶ יציאה' : '⛶ מסך מלא';
+    $('fsBtn').classList.toggle('on', fs);
+  }
+  function enterFs() {
+    if (!cur) return;
+    if (!fs) { fs = true; try { history.pushState({ yt: 'fs' }, ''); } catch (e) {} }
+    document.body.classList.add('fs');
+    $('watch').classList.add('fs');
+    setFsChrome(true);
+    try { window.scrollTo(0, 0); } catch (e) {}
+  }
+  function exitFs(fromPop) {
+    if (!fs) return;
+    fs = false; fsChrome = false; clearTimeout(fsChromeTO);
+    document.body.classList.remove('fs', 'fschrome');
+    $('watch').classList.remove('fs');
+    $('fsExit').classList.add('hidden');
+    paintFsBtn();
+    if (!fromPop) { popIgnore++; try { history.back(); } catch (e) { popIgnore--; } }
+  }
+  function toggleFs() { if (fs) exitFs(false); else enterFs(); }
+  window.addEventListener('popstate', function () {
+    if (popIgnore > 0) { popIgnore--; return; }
+    if (fs) exitFs(true);
+  });
+
   // ---------- events ----------
   function init() {
     $('homeBtn').addEventListener('click', function () { location.href = '/'; });
@@ -351,7 +392,21 @@
       }
     });
     $('playBtn').addEventListener('click', toggle); $('miniPlay').addEventListener('click', toggle);
-    $('shield').addEventListener('click', toggle);
+    $('shield').addEventListener('click', function () {
+      var now = Date.now();
+      if (now - lastTap < 420) { clearTimeout(tapTO); tapTO = null; lastTap = 0; toggleFs(); return; }
+      lastTap = now;
+      if (fs) { clearTimeout(tapTO); tapTO = setTimeout(function () { tapTO = null; setFsChrome(!fsChrome); }, 420); }
+      else { clearTimeout(tapTO); tapTO = setTimeout(function () { tapTO = null; toggle(); }, 420); }
+    });
+    $('cover').addEventListener('click', function () { if (fs) setFsChrome(!fsChrome); });
+    $('fsBtn').addEventListener('click', function (e) { e.stopPropagation(); toggleFs(); });
+    $('fsExit').addEventListener('click', function (e) { e.stopPropagation(); exitFs(false); });
+    $('watch').addEventListener('click', function (e) {
+      if (!fs || e.target.closest('#pbox') || e.target.closest('#fsExit') || e.target.closest('#fsBtn')) return;
+      setFsChrome(true);
+    });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && fs) { exitFs(false); e.preventDefault(); } }, true);
     $('backBtn').addEventListener('click', function () { seekBy(-10); });
     $('fwdBtn').addEventListener('click', function () { seekBy(10); });
     $('prevBtn').addEventListener('click', function () { step(-1); });
@@ -382,6 +437,6 @@
     if (q) { doSearch(q); }
     if (v) { playItem({ id: v, t: Q.get('t') || v, c: Q.get('c') || '', d: '' }); }
   }
-  window.__yt = { state: function () { return { locked: locked, kmh: kmh, view: view, cur: cur && cur.id, pstate: pstate, status: status, n: items.length, err: lastErr }; }, feed: function (v) { feed(v, 'test'); }, lock: function () { return locked; } };
+  window.__yt = { state: function () { return { locked: locked, kmh: kmh, view: view, cur: cur && cur.id, pstate: pstate, status: status, n: items.length, err: lastErr, fs: fs, fsChrome: fsChrome, wantPlay: wantPlay }; }, feed: function (v) { feed(v, 'test'); }, lock: function () { return locked; } };
   init();
 })();
