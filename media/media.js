@@ -823,7 +823,7 @@
 
   // ---------- ניווט + מסך מלא ----------
   // חזרה מסרטון = מכווצים לסרגל התחתון (הסרטון ממשיך כשמע); בטלפון: Back יוצא קודם ממסך מלא. ברכב (אין Back): ⬇ לרשימה / לשוניות / ✕ במסך מלא.
-  var hdepth = 0, fs = false, fsChrome = false, fsChromeTO = null, popIgnore = 0, lastTap = 0, tapTO = null;
+  var hdepth = 0, fs = false, fsChrome = false, fsChromeTO = null, popIgnore = 0;
   function pushView(k) { try { history.pushState({ md: k }, ''); hdepth++; } catch (e) {} }
   function setFsChrome(on) {
     fsChrome = !!(fs && on);
@@ -942,12 +942,9 @@
       el.addEventListener('contextmenu', function (e) { e.preventDefault(); showDiag(!diagOn); });
     }
     bindDiagHold($('vTitle')); bindDiagHold($('wTitle'));
-    $('pbox').addEventListener('click', function (e) {
+    $('pbox').addEventListener('click', function () {
       if (!cur || !isVideo() || minimized) return;
-      var now = Date.now();
-      if (now - lastTap < 420) { clearTimeout(tapTO); tapTO = null; lastTap = 0; toggleFs(); return; }
-      lastTap = now;
-      if (fs) { clearTimeout(tapTO); tapTO = setTimeout(function () { tapTO = null; setFsChrome(!fsChrome); }, 420); }
+      if (fs) setFsChrome(!fsChrome);
     });
     $('player').addEventListener('click', function (e) {
       if (!fs || e.target.closest('#pbox') || e.target.closest('#fsExit')) return;

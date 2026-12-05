@@ -3,7 +3,7 @@
    מהירות: window.__aaLoc / אירוע carlocation / __carLocation (שדה speed במ'/ש' או נגזר מהמיקום), גיבוי navigator.geolocation,
    הדגמה: ?sim=stop (עומד) / ?sim=fast (62 קמ"ש); ?q=חיפוש ו-?v=מזהה&t=כותרת לפתיחה אוטומטית.
    הקלט מהמסך ברכב הוא click בלבד, ולכן יש מקלדת עברית/אנגלית על המסך.
-   מסך מלא: כפתור ⛶ / הקשה כפולה על המגן מעל ה-iframe (ה-iframe בולע נגיעות). CSS על #watch, בלי requestFullscreen.
+   מסך מלא: כפתור ⛶ (בלי הקשה כפולה). CSS על #watch, בלי requestFullscreen.
    נעילת הנסיעה נשארת גם במסך מלא. Back יוצא קודם ממסך מלא. */
 (function () {
   'use strict';
@@ -328,7 +328,7 @@
   }
 
   // ---------- מסך מלא (CSS על #watch; המגן מעל ה-iframe קולט לחיצות כי ה-iframe בולע אותן) ----------
-  var fs = false, fsChrome = false, fsChromeTO = null, popIgnore = 0, lastTap = 0, tapTO = null;
+  var fs = false, fsChrome = false, fsChromeTO = null, popIgnore = 0;
   function setFsChrome(on) {
     fsChrome = !!(fs && on);
     document.body.classList.toggle('fschrome', fsChrome);
@@ -393,11 +393,8 @@
     });
     $('playBtn').addEventListener('click', toggle); $('miniPlay').addEventListener('click', toggle);
     $('shield').addEventListener('click', function () {
-      var now = Date.now();
-      if (now - lastTap < 420) { clearTimeout(tapTO); tapTO = null; lastTap = 0; toggleFs(); return; }
-      lastTap = now;
-      if (fs) { clearTimeout(tapTO); tapTO = setTimeout(function () { tapTO = null; setFsChrome(!fsChrome); }, 420); }
-      else { clearTimeout(tapTO); tapTO = setTimeout(function () { tapTO = null; toggle(); }, 420); }
+      if (fs) setFsChrome(!fsChrome);
+      else toggle();
     });
     $('cover').addEventListener('click', function () { if (fs) setFsChrome(!fsChrome); });
     $('fsBtn').addEventListener('click', function (e) { e.stopPropagation(); toggleFs(); });
