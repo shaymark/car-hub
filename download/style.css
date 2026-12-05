@@ -23,6 +23,8 @@ a{color:var(--blue)}
 .brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);font-weight:800;letter-spacing:.02em}
 .brand img{width:40px;height:40px;border-radius:11px}
 .top .sp{flex:1}
+.top-contact{color:var(--muted);text-decoration:none;font-weight:700;font-size:14px;white-space:nowrap}
+.top-contact:hover,.top-contact:focus{color:var(--ink)}
 .top-dl{background:var(--green);color:#062816;text-decoration:none;font-weight:800;border-radius:999px;padding:10px 16px;font-size:14px}
 .hero{padding:12px 0 8px;text-align:center}
 .hero h1{font-size:clamp(32px,8vw,48px);font-weight:800;letter-spacing:.01em;line-height:1.15;margin:10px 0 8px}
@@ -84,3 +86,8 @@ footer{padding:28px 0 48px;color:var(--muted);font-size:13px;text-align:center}
 footer p{margin:6px 0}
 .dl-bar{position:sticky;bottom:0;z-index:20;padding:10px 20px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(rgba(11,30,54,0),var(--navy) 40%);display:none}
 @media (max-width:820px){.dl-bar{display:block}.dl-bar .btn{width:100%} main{padding-bottom:84px} .step h3{overflow-wrap:anywhere}}
+
+.contact{text-align:center}
+.contact .sec-intro{max-width:28em;margin-inline:auto}
+.contact .btn{margin-top:6px}
+.contact noscript .meta{margin-top:12px}
