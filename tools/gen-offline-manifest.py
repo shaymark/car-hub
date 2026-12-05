@@ -2,10 +2,10 @@
 """Generate /offline-manifest.json: the list of every static file the BioBeat Pulse app (2.15+) precaches and bundles.
 Run from the hub root BEFORE each deploy (the file is deployed with the site):  python3 tools/gen-offline-manifest.py
 Format: {"v": "<16 hex, hash of all path:sha1 pairs>", "files": [{"p": "youtube/index.html", "s": "<sha1>", "z": <bytes>}, ...]}
-Not listed: api/ (serverless), tools/, README, vercel.json, dotfiles, media/sim (browser demo clips), the manifest itself."""
+Not listed: api/ (serverless), tools/, README, vercel.json, dotfiles, media/sim (browser demo clips), download/ (public download page and APK), the manifest itself."""
 import hashlib, json, subprocess, sys
 
-SKIP_PREFIX = ('api/', 'tools/', 'media/sim/')
+SKIP_PREFIX = ('api/', 'tools/', 'media/sim/', 'download/')
 SKIP_NAMES = {'README.md', 'vercel.json', 'offline-manifest.json'}
 
 files = []

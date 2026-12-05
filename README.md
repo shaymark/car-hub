@@ -1,7 +1,7 @@
 # Car Hub
 Static landing page for the Car Hub Android Auto app: big tiles for points of interest, weather, food map, «כמה חסכת», «גאדג'טים של סוכן», Endless Road, the 10 km clock, Memory, 2048 and Sushi on the Table.
-Plain HTML/CSS/JS, no build step. Deployed on Vercel as project `biobeat-car-hub`.
-Live addresses: [car-hub-il.vercel.app](https://car-hub-il.vercel.app) (current) and [biobeat-car-hub.vercel.app](https://biobeat-car-hub.vercel.app) (kept for older app installs).
+Plain HTML/CSS/JS, no build step. Deployed on Vercel as project `car-hub-il`.
+Live address: [car-hub-il.vercel.app](https://car-hub-il.vercel.app). Public download and install page: [car-hub-il.vercel.app/download](https://car-hub-il.vercel.app/download).
 
 ## אוכל בדרך (/foodmap)
 - Live map (Leaflet 1.9.4 bundled in foodmap/vendor, OpenStreetMap tiles) with the car as a moving arrow marker, follow/free-pan, +/− and recenter buttons, night mode.
