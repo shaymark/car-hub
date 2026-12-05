@@ -121,3 +121,29 @@ body.fs:not(.fschrome) .wt,body.fs:not(.fschrome) .wc,body.fs:not(.fschrome) .sp
 body.fs.fschrome .pbox{inset:11vh 0 28vh 0;height:auto}
 body.fs.fschrome .wt,body.fs.fschrome .wc,body.fs.fschrome .seekrow,body.fs.fschrome .ctl,body.fs.fschrome .ctl2{position:relative;z-index:55;background:linear-gradient(transparent,#000c);padding:1.2vh 2vw 1.2vh}
 body.fs.fschrome .wt{padding-top:0;margin-top:0}
+
+/* חשבון יוטיוב: התחברות בקוד (Device Flow), מנויים / רשימות / אהבתי */
+.big-acct{display:flex;align-items:center;justify-content:center;gap:2vh;width:min(96vw,1400px);margin:0 auto 3vh;min-height:max(11vh,70px);background:#2a1a20;color:#fff;border:.4vh solid #4a2a31;border-radius:3vh;font:inherit;font-size:4vh;font-weight:900;cursor:pointer}
+.big-acct:active{background:#5a2f39}
+.soon{max-width:min(96vw,1400px);margin:0 auto 3vh;text-align:center;font-size:2.8vh;font-weight:700;opacity:.55;padding:1.2vh}
+.chips.acct{margin-bottom:2vh}
+.cp.on{background:#e62117;border-color:#ff4d4d}
+.cp.home{margin-inline-start:auto;background:#1f2a2f}
+.cp.out{background:#3a1d22;font-size:2.8vh}
+.cp.out.arm{background:#b81810;border-color:#ff4d4d}
+.plgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,52vh),1fr));gap:2vh;max-width:min(96vw,1400px);margin:0 auto 3vh}
+.plc{display:flex;flex-direction:column;gap:.6vh;align-items:flex-start;text-align:start;background:rgba(40,22,28,.92);border:.3vh solid #3b2229;border-radius:2.4vh;padding:2.2vh 2.6vh;min-height:max(14vh,84px);color:#fff;font:inherit;cursor:pointer}
+.plc:active{background:#4a2a33}
+.plc b{font-size:3.4vh;font-weight:800;line-height:1.2;unicode-bidi:plaintext}
+.plc span{font-size:2.6vh;opacity:.68}
+.note{max-width:min(92vw,900px);margin:2vh auto;text-align:center;font-size:2.4vh;opacity:.55}
+.big-search.more{background:#3a1d22;font-size:3.6vh;min-height:max(11vh,70px)}
+.loginbox{max-width:min(92vw,1000px);margin:2vh auto 6vh;text-align:center}
+.lsteps{text-align:start;font-size:3.4vh;font-weight:700;line-height:1.5;margin:1vh auto;max-width:max-content;padding-inline-start:5vh}
+.lurl{color:#ffd48a;font-size:4vh;unicode-bidi:isolate}
+.ucode{font-size:11vh;font-weight:900;letter-spacing:1.4vh;background:#fff;color:#111;border-radius:3vh;padding:2vh 3vh;margin:1.4vh auto 2vh;width:max-content;max-width:100%;font-family:ui-monospace,Menlo,Consolas,monospace}
+.lwait{display:flex;align-items:center;justify-content:center;gap:1.6vh;font-size:3vh;font-weight:700;opacity:.85;margin:2vh 0}
+.spin.sm{width:3.6vh;height:3.6vh;border-width:.5vh;margin:0}
+.loginbox .eb{display:flex;justify-content:center;gap:2vh;margin-top:1vh}
+.loginbox .btn,.state .btn{font-size:3.4vh;min-height:max(8vh,54px)}
+body.fs .loginbox{display:none}

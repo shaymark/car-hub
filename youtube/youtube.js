@@ -4,7 +4,8 @@
    הדגמה: ?sim=stop (עומד) / ?sim=fast (62 קמ"ש); ?q=חיפוש ו-?v=מזהה&t=כותרת לפתיחה אוטומטית.
    הקלט מהמסך ברכב הוא click בלבד, ולכן יש מקלדת עברית/אנגלית על המסך.
    מסך מלא: כפתור ⛶ (בלי הקשה כפולה). CSS על #watch, בלי requestFullscreen.
-   נעילת הנסיעה נשארת גם במסך מלא. Back יוצא קודם ממסך מלא. */
+   נעילת הנסיעה נשארת גם במסך מלא. Back יוצא קודם ממסך מלא.
+   חשבון (אופציונלי): /api/yt-acct – התחברות Device Flow (קוד + google.com/device), מנויים / רשימות / אהבתי. בלי משתני הסביבה בשרת: «בקרוב». */
 (function () {
   'use strict';
   var LOCK_KMH = 30, UNLOCK_KMH = 25, UNLOCK_HOLD_MS = 6000, FRESH_MS = 10000;
@@ -24,6 +25,10 @@
   var items = [], status = 'idle', errMsg = '';   // idle | loading | ok | err
   var queue = [], qi = -1, cur = null;
   var locked = false, belowSince = null;
+  var acc = { enabled: null, signedIn: false, name: '', cid: '' };            // מצב החשבון (מהשרת)
+  var A = { sec: '', items: [], next: '', pid: '', ptitle: '', status: 'idle', err: '', plist: [], more: false };
+  var login = { st: 'idle', code: '', url: '', dc: '', interval: 5, until: 0, timer: null, msg: '', errs: 0 };
+  var acctDepth = 0, outArm = 0;
 
   // ---------- speed ----------
   var kmh = null, rawKmh = null, lastFresh = 0, lastTime = null, prev = null, lastNative = 0, src = null;
@@ -98,7 +103,7 @@
   function applyLock() {
     document.body.classList.toggle('locked', locked);
     if (locked && view === 'kbd') { view = query ? 'results' : 'home'; typed = ''; setTyping(false); }
-    if (locked) { try { window.scrollTo(0, 0); } catch (e) {} }
+    if (locked) { try { window.scrollTo(0, 0); } catch (e) {} if (login.st === 'code' || login.st === 'starting') { stopLogin(); login.st = 'err'; login.msg = 'ההתחברות הופסקה בנסיעה'; } }
     $('cover').classList.toggle('hidden', !(locked && cur));
     $('lockMsg').classList.toggle('hidden', !(locked && !cur));
     $('watch').classList.toggle('hidden', !cur);
@@ -119,7 +124,9 @@
   var lists = { quick: QUICK };
   function renderMain() {
     var m = $('main'), h = '';
+    if (view === 'acct') { m.innerHTML = acctHtml(); return; }
     if (view === 'results' || (view === 'home' && status !== 'idle' && query)) {
+      h += acctBlock();
       h += '<div class="sec">תוצאות עבור «' + esc(query) + '»</div>';
       if (status === 'loading') h += '<div class="state"><div class="spin"></div><br>מחפש…</div>';
       else if (status === 'err') h += '<div class="state">' + esc(errMsg || 'החיפוש נכשל') + '<small>בדוק חיבור אינטרנט בטלפון ונסה שוב</small><br><button class="btn" type="button" id="retryBtn">נסה שוב ↻</button></div>';
@@ -128,6 +135,7 @@
       h += '<button class="big-search" type="button" id="newSearch">🔍 חיפוש חדש</button>';
     } else {
       h += '<button class="big-search" type="button" id="newSearch">🔍 חיפוש ביוטיוב</button>';
+      h += acctBlock();
       if (H.v.length) { h += '<div class="sec">נצפו לאחרונה</div><div class="cards">' + H.v.map(function (v, i) { return cardHtml(v, i, 'h'); }).join('') + '</div>'; }
       if (H.q.length) { h += '<div class="sec">חיפושים אחרונים</div><div class="chips">' + chipsHtml(H.q, 'hq') + '</div>'; }
       h += '<div class="sec">חיפושים מהירים</div><div class="chips">' + chipsHtml(QUICK, 'qk') + '</div>';
@@ -327,6 +335,194 @@
     new IntersectionObserver(function (es) { watchVisible = es[0].isIntersecting; paintMini(); }, { threshold: 0.15 }).observe($('watch'));
   }
 
+  // ---------- חשבון יוטיוב ----------
+  function ago(iso) {
+    var t = Date.parse(iso || ''); if (!isFinite(t)) return '';
+    var m = Math.max(0, Math.round((Date.now() - t) / 60000));
+    if (m < 60) return 'לפני ' + Math.max(1, m) + ' דק׳';
+    var h = Math.round(m / 60); if (h < 24) return h === 1 ? 'לפני שעה' : 'לפני ' + h + ' שעות';
+    var d = Math.round(h / 24); if (d < 30) return d === 1 ? 'אתמול' : 'לפני ' + d + ' ימים';
+    var mo = Math.round(d / 30); if (mo < 12) return mo === 1 ? 'לפני חודש' : 'לפני ' + mo + ' חודשים';
+    var y = Math.round(mo / 12); return y === 1 ? 'לפני שנה' : 'לפני ' + y + ' שנים';
+  }
+  function api(act, o) {
+    o = o || {};
+    var url = '/api/yt-acct?a=' + act + (o.q || '');
+    var init = o.post ? { method: 'POST', headers: { 'content-type': 'application/json', 'x-bb': '1' }, body: JSON.stringify(o.body || {}) } : {};
+    return new Promise(function (res, rej) {
+      var done = false, t = setTimeout(function () { if (!done) { done = true; rej({ error: 'net' }); } }, o.ms || 20000);
+      fetch(url, init).then(function (r) { return r.json().then(function (j) { j.__st = r.status; return j; }, function () { return { ok: false, error: 'bad', __st: r.status }; }); })
+        .then(function (j) { if (!done) { done = true; clearTimeout(t); res(j); } }, function () { if (!done) { done = true; clearTimeout(t); rej({ error: 'net' }); } });
+    });
+  }
+  // מטמון קל (localStorage, לפי חשבון): חוסך מכסת API; רק העמוד הראשון של כל רשימה
+  var CKEY = 'bb_yt_acc_cache';
+  function cacheGet(k, ttl) { try { var c = JSON.parse(localStorage.getItem(CKEY) || '{}'), e = c[(acc.cid || '') + '|' + k]; if (e && Date.now() - e.t < ttl) return e.d; } catch (x) {} return null; }
+  function cachePut(k, d) {
+    try {
+      var c = JSON.parse(localStorage.getItem(CKEY) || '{}'); c[(acc.cid || '') + '|' + k] = { t: Date.now(), d: d };
+      var ks = Object.keys(c); if (ks.length > 14) ks.sort(function (a, b) { return c[a].t - c[b].t; }).slice(0, ks.length - 14).forEach(function (x) { delete c[x]; });
+      localStorage.setItem(CKEY, JSON.stringify(c));
+    } catch (x) {}
+  }
+  function cacheClear() { try { localStorage.removeItem(CKEY); } catch (x) {} }
+  function loadStatus() {
+    api('status', { ms: 8000 }).then(function (j) {
+      if (!j || !j.ok) return;
+      acc.enabled = !!j.enabled; acc.signedIn = !!j.signedIn; acc.name = j.name || ''; acc.cid = j.cid || '';
+      if (view === 'home' || view === 'results') renderMain();
+    }, function () {});
+  }
+  function acctBlock() {
+    if (acc.enabled === null) return '';
+    if (!acc.enabled) return '<div class="soon">🔐 התחברות לחשבון יוטיוב – בקרוב</div>';
+    if (!acc.signedIn) return '<button class="big-acct" type="button" id="acctLogin">🔐 התחבר לחשבון יוטיוב</button>';
+    return '<div class="sec">החשבון של ' + esc(acc.name || 'יוטיוב') + '</div><div class="chips acct">' +
+      '<button class="cp" type="button" data-acct="subs">📺 מנויים</button>' +
+      '<button class="cp" type="button" data-acct="pls">📋 רשימות השמעה</button>' +
+      '<button class="cp" type="button" data-acct="liked">👍 סרטונים שאהבתי</button>' +
+      '<button class="cp out' + (outArm ? ' arm' : '') + '" type="button" data-acct="out">' + (outArm ? 'בטוח? לחצו שוב להתנתקות' : 'התנתק') + '</button></div>';
+  }
+  function acctTabs() {
+    var tabs = [['subs', '📺 מנויים'], ['pls', '📋 רשימות'], ['liked', '👍 אהבתי']];
+    return '<div class="chips acct tabs">' + tabs.map(function (t) { return '<button class="cp' + (A.sec === t[0] || (t[0] === 'pls' && A.sec === 'pl') ? ' on' : '') + '" type="button" data-acct="' + t[0] + '">' + t[1] + '</button>'; }).join('') +
+      '<button class="cp home" type="button" id="acctHome">↩ חזרה</button></div>';
+  }
+  var ERR = { signed_out: 'ההתחברות פגה. התחברו מחדש', quota: 'הגענו למכסה היומית של יוטיוב. נסו שוב מחר', forbidden: 'אין הרשאה לרשימה הזו', notfound: 'הרשימה לא נמצאה', net: 'אין חיבור לאינטרנט' };
+  function acctHtml() {
+    var h = '';
+    if (A.sec === 'login') return loginHtml();
+    h += acctTabs();
+    var title = A.sec === 'subs' ? 'סרטונים חדשים מהערוצים שאני רשום אליהם' : A.sec === 'pls' ? 'רשימות ההשמעה שלי' : A.sec === 'liked' ? 'סרטונים שסימנתי בלייק' : A.sec === 'pl' ? esc(A.ptitle) : '';
+    h += '<div class="sec">' + title + '</div>';
+    if (A.status === 'loading') h += '<div class="state"><div class="spin"></div><br>טוען…</div>';
+    else if (A.status === 'err') {
+      h += '<div class="state">' + esc(ERR[A.err] || 'הטעינה נכשלה') + '<br>' +
+        (A.err === 'signed_out' ? '<button class="btn" type="button" id="acctLogin">התחבר מחדש</button>' : '<button class="btn" type="button" id="acctRetry">נסה שוב ↻</button>') + '</div>';
+    } else if (A.sec === 'pls') {
+      if (!A.plist.length) h += '<div class="state">אין רשימות השמעה בחשבון</div>';
+      else h += '<div class="plgrid">' + A.plist.map(function (p, i) { return '<button class="plc" type="button" data-pl="' + i + '"><b>' + esc(p.t) + '</b><span>' + p.n + ' סרטונים</span></button>'; }).join('') + '</div>';
+      h += '<div class="note">«לצפייה מאוחר» ו«היסטוריית צפייה» לא זמינות דרך הממשק הרשמי של יוטיוב</div>';
+    } else {
+      if (!A.items.length) h += '<div class="state">' + (A.sec === 'subs' ? 'אין סרטונים חדשים (בדקו שיש מנויים בחשבון)' : 'אין סרטונים להצגה') + '</div>';
+      else h += '<div class="cards">' + A.items.map(function (v, i) { return cardHtml(v, i, 'a'); }).join('') + '</div>';
+      if (A.next) h += '<button class="big-search more" type="button" id="moreBtn">' + (A.more ? 'טוען…' : 'עוד סרטונים ↓') + '</button>';
+    }
+    return h;
+  }
+  function loginHtml() {
+    var h = '<div class="loginbox"><div class="sec">התחברות ליוטיוב</div>';
+    if (login.st === 'starting') h += '<div class="state"><div class="spin"></div><br>מכין קוד…</div>';
+    else if (login.st === 'code') {
+      h += '<ol class="lsteps"><li>בטלפון, פתחו דפדפן וגלשו אל <b class="lurl" dir="ltr">' + esc((login.url || 'google.com/device').replace(/^https?:\/\//, '')) + '</b></li>' +
+        '<li>הקלידו את הקוד:</li></ol><div class="ucode" dir="ltr">' + esc(login.code) + '</div>' +
+        '<ol class="lsteps" start="3"><li>בחרו את החשבון ואשרו «צפייה בחשבון היוטיוב שלך»</li></ol>' +
+        '<div class="lwait"><div class="spin sm"></div> ממתין לאישור… הקוד תקף עוד <b id="lcount"></b></div>' +
+        '<div class="eb"><button class="btn" type="button" id="loginCancel">ביטול</button></div>';
+    } else {
+      h += '<div class="state">' + esc(login.msg || 'ההתחברות לא הושלמה') + '<br><button class="btn" type="button" id="acctLogin">נסה שוב ↻</button> <button class="btn" type="button" id="acctHome">↩ חזרה</button></div>';
+    }
+    return h + '</div>';
+  }
+  function paintCount() {
+    var el = $('lcount'); if (!el) return;
+    var s = Math.max(0, Math.round((login.until - Date.now()) / 1000)); el.textContent = Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2);
+  }
+  setInterval(paintCount, 1000);
+  function stopLogin() { if (login.timer) { clearTimeout(login.timer); login.timer = null; } if (login.st === 'code' || login.st === 'starting') login.st = 'idle'; }
+  function pushAcct() { if (!acctDepth) { try { history.pushState({ yt: 'acct' }, ''); acctDepth = 1; } catch (e) {} } }
+  function goHome(fromPop) {
+    stopLogin(); view = 'home'; A.sec = ''; outArm = 0;
+    if (!fromPop && acctDepth) { acctDepth = 0; popIgnore++; try { history.back(); } catch (e) { popIgnore--; } } else acctDepth = 0;
+    renderAll(); try { window.scrollTo(0, 0); } catch (e) {}
+  }
+  function startLogin() {
+    if (locked || !acc.enabled) return;
+    if (fs) exitFs(false);
+    stopLogin(); view = 'acct'; A.sec = 'login'; pushAcct();
+    login = { st: 'starting', code: '', url: '', dc: '', interval: 5, until: 0, timer: null, msg: '', errs: 0 };
+    renderAll(); try { window.scrollTo(0, 0); } catch (e) {}
+    api('start', { post: true, ms: 12000 }).then(function (j) {
+      if (login.st !== 'starting') return;
+      if (!j.ok) { login.st = 'err'; login.msg = j.error === 'rate' ? 'יותר מדי ניסיונות. נסו שוב בעוד כמה דקות' : 'לא הצלחנו להתחיל התחברות'; renderMain(); return; }
+      login.st = 'code'; login.code = j.user_code; login.url = j.verification_url; login.dc = j.device_code; login.interval = j.interval || 5; login.until = Date.now() + (j.expires_in || 1800) * 1000;
+      renderMain(); paintCount(); schedulePoll();
+    }, function () { if (login.st === 'starting') { login.st = 'err'; login.msg = ERR.net; renderMain(); } });
+  }
+  function schedulePoll() { if (login.timer) clearTimeout(login.timer); login.timer = setTimeout(pollLogin, login.interval * 1000); }
+  function pollLogin() {
+    login.timer = null;
+    if (login.st !== 'code' || locked) return;
+    if (Date.now() > login.until) { login.st = 'err'; login.msg = 'הקוד פג תוקף'; renderMain(); return; }
+    api('poll', { post: true, body: { device_code: login.dc }, ms: 12000 }).then(function (j) {
+      if (login.st !== 'code') return;
+      login.errs = 0;
+      if (j.ok && j.state === 'done') { acc.signedIn = true; acc.name = j.name || ''; loadStatusThen(function () { login.st = 'idle'; openSection('subs'); }); return; }
+      if (j.ok && j.state === 'pending') { schedulePoll(); return; }
+      if (j.ok && j.state === 'slow') { login.interval += 5; schedulePoll(); return; }
+      login.st = 'err'; login.msg = j.state === 'denied' ? 'האישור נדחה בטלפון' : j.state === 'expired' ? 'הקוד פג תוקף' : 'ההתחברות נכשלה'; renderMain();
+    }, function () { if (login.st !== 'code') return; if (++login.errs > 6) { login.st = 'err'; login.msg = ERR.net; renderMain(); } else schedulePoll(); });
+  }
+  function loadStatusThen(cb) {
+    api('status', { ms: 8000 }).then(function (j) { if (j && j.ok) { acc.enabled = !!j.enabled; acc.signedIn = !!j.signedIn; acc.name = j.name || ''; acc.cid = j.cid || ''; } cb(); }, cb);
+  }
+  var secSeq = 0;
+  function openSection(sec, o) {
+    o = o || {}; if (locked) return;
+    stopLogin(); outArm = 0;
+    if (view !== 'acct') { view = 'acct'; pushAcct(); }
+    A.sec = sec; A.items = []; A.next = ''; A.err = ''; A.more = false;
+    if (sec === 'pl') { A.pid = o.pid; A.ptitle = o.title || ''; }
+    var url = sec === 'pl' ? '&id=' + encodeURIComponent(A.pid) : '', ck = sec + (sec === 'pl' ? ':' + A.pid : ''), ttl = sec === 'subs' ? 15 * 60000 : 10 * 60000;
+    var hit = o.fresh ? null : cacheGet(ck, ttl);
+    if (hit) { applySec(sec, hit, false); renderAll(); try { window.scrollTo(0, 0); } catch (e) {} return; }
+    A.status = 'loading'; renderAll(); try { window.scrollTo(0, 0); } catch (e) {}
+    var my = ++secSeq;
+    api(sec, { q: url }).then(function (j) {
+      if (my !== secSeq) return;
+      if (!j.ok) { fail(j.error); return; }
+      cachePut(ck, j); applySec(sec, j, false); renderAll();
+    }, function () { if (my === secSeq) fail('net'); });
+  }
+  function fail(code) {
+    if (code === 'signed_out') { acc.signedIn = false; acc.name = ''; cacheClear(); }
+    A.status = 'err'; A.err = code; renderAll();
+  }
+  function applySec(sec, j, append) {
+    A.status = 'ok'; A.next = j.next || '';
+    if (sec === 'pls') { A.plist = (append ? A.plist : []).concat(j.items || []); return; }
+    var its = (j.items || []).map(function (v) { v.p = ago(v.at); return v; });
+    A.items = append ? A.items.concat(its) : its;
+  }
+  function loadMore() {
+    if (!A.next || A.more) return; A.more = true; renderMain();
+    var q = '&pt=' + encodeURIComponent(A.next) + (A.sec === 'pl' ? '&id=' + encodeURIComponent(A.pid) : ''), sec = A.sec, my = ++secSeq;
+    api(sec, { q: q }).then(function (j) {
+      if (my !== secSeq) return; A.more = false;
+      if (!j.ok) { if (j.error === 'signed_out') { fail('signed_out'); return; } renderMain(); return; }
+      applySec(sec, j, true); renderMain();
+    }, function () { A.more = false; renderMain(); });
+  }
+  function signOut() {
+    api('signout', { post: true, ms: 10000 }).then(function () {}, function () {});
+    acc.signedIn = false; acc.name = ''; cacheClear(); A = { sec: '', items: [], next: '', pid: '', ptitle: '', status: 'idle', err: '', plist: [], more: false };
+    if (view === 'acct') goHome(false); else renderMain();
+  }
+  function acctClick(t) {
+    if (t.id === 'acctLogin') { startLogin(); return true; }
+    if (t.id === 'acctHome') { goHome(false); return true; }
+    if (t.id === 'loginCancel') { goHome(false); return true; }
+    if (t.id === 'acctRetry') { openSection(A.sec, { pid: A.pid, title: A.ptitle, fresh: true }); return true; }
+    if (t.id === 'moreBtn') { loadMore(); return true; }
+    if (t.dataset.pl != null) { var p = A.plist[+t.dataset.pl]; if (p) openSection('pl', { pid: p.id, title: p.t }); return true; }
+    if (t.dataset.acct != null) {
+      var a = t.dataset.acct;
+      if (a === 'out') { if (!outArm) { outArm = 1; renderMain(); setTimeout(function () { if (outArm) { outArm = 0; if (view !== 'acct') renderMain(); } }, 4000); } else { outArm = 0; signOut(); } return true; }
+      openSection(a, { fresh: A.sec === a }); return true;
+    }
+    return false;
+  }
+
   // ---------- מסך מלא (CSS על #watch; המגן מעל ה-iframe קולט לחיצות כי ה-iframe בולע אותן) ----------
   var fs = false, fsChrome = false, fsChromeTO = null, popIgnore = 0;
   function setFsChrome(on) {
@@ -361,7 +557,11 @@
   function toggleFs() { if (fs) exitFs(false); else enterFs(); }
   window.addEventListener('popstate', function () {
     if (popIgnore > 0) { popIgnore--; return; }
-    if (fs) exitFs(true);
+    if (fs) { exitFs(true); return; }
+    if (acctDepth) {                                   // Back של הטלפון: מחשבון → דף הבית של הריבוע
+      acctDepth = 0;
+      if (view === 'acct') goHome(true); else { try { history.back(); } catch (e) {} }
+    }
   });
 
   // ---------- events ----------
@@ -382,13 +582,14 @@
     $('kSugs').addEventListener('click', function (e) { var b = e.target.closest('[data-sq]'); if (b) { setTyping(false); doSearch(H.q[+b.dataset.sq]); } });
     $('main').addEventListener('click', function (e) {
       var t = e.target.closest('button'); if (!t) return;
+      if (acctClick(t)) return;
       if (t.id === 'newSearch') { openKbd(); return; }
       if (t.id === 'retryBtn') { doSearch(query); return; }
       if (t.dataset.hq != null) { doSearch(H.q[+t.dataset.hq]); return; }
       if (t.dataset.qk != null) { doSearch(QUICK[+t.dataset.qk]); return; }
       if (t.classList.contains('card')) {
         var i = +t.dataset.i;
-        if (t.dataset.from === 'r') playItem(items[i], items, i); else playItem(H.v[i], H.v.slice(), i);
+        if (t.dataset.from === 'r') playItem(items[i], items, i); else if (t.dataset.from === 'a') playItem(A.items[i], A.items.slice(), i); else playItem(H.v[i], H.v.slice(), i);
       }
     });
     $('playBtn').addEventListener('click', toggle); $('miniPlay').addEventListener('click', toggle);
@@ -429,11 +630,12 @@
       feed(sim === 'fast' ? 62 : 0, 'sim'); locked = sim === 'fast'; kmh = sim === 'fast' ? 62 : 0; rawKmh = kmh;
       document.body.classList.toggle('locked', locked);
     }
-    renderAll(); paintChip(); applyLock();
+    renderAll(); paintChip(); applyLock(); loadStatus();
     var v = Q.get('v'), q = Q.get('q');
     if (q) { doSearch(q); }
     if (v) { playItem({ id: v, t: Q.get('t') || v, c: Q.get('c') || '', d: '' }); }
   }
-  window.__yt = { state: function () { return { locked: locked, kmh: kmh, view: view, cur: cur && cur.id, pstate: pstate, status: status, n: items.length, err: lastErr, fs: fs, fsChrome: fsChrome, wantPlay: wantPlay }; }, feed: function (v) { feed(v, 'test'); }, lock: function () { return locked; } };
+  window.addEventListener('pagehide', stopLogin);
+  window.__yt = { state: function () { return { locked: locked, kmh: kmh, view: view, cur: cur && cur.id, pstate: pstate, status: status, n: items.length, err: lastErr, acct: { enabled: acc.enabled, signedIn: acc.signedIn, name: acc.name, sec: A.sec, n: A.items.length, login: login.st, code: login.code }, fs: fs, fsChrome: fsChrome, wantPlay: wantPlay }; }, feed: function (v) { feed(v, 'test'); }, lock: function () { return locked; } };
   init();
 })();
