@@ -14,12 +14,14 @@
 // הגדרות (משתני סביבה ב-Vercel; הסוד לא נכנס ל-git ולא לדף):
 //   GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET   – חובה. בלעדיהם: enabled=false והדף מציג «בקרוב».
 //   YT_COOKIE_SECRET                                     – אופציונלי; מפתח הצפנת העוגייה (אחרת נגזר מסוד הלקוח).
+//   YT_ALLOWED_EMAILS                                    – רשימת מורשים (מופרדת בפסיקים, לא תלוית רישיות). רשימה ריקה = אף אחד.
 // ה-refresh token נשמר רק בעוגיית httpOnly מוצפנת (AES-256-GCM) בדפדפן/WebView של המשתמש. אין מסד נתונים.
-// הרשאה: youtube.readonly בלבד. מכסה: ~10,000 יחידות ליום; כל list = יחידה אחת (מנויים ≈ 32 יחידות, עם מטמון 5 דק׳ בדפדפן).
+// הרשאות: youtube.readonly (קריאת החשבון) ו-openid email (רק לבדיקת הזמנה). מכסה: ~10,000 יחידות ליום; כל list = יחידה אחת (מנויים ≈ 32 יחידות, עם מטמון 5 דק׳ בדפדפן).
 // לבדיקות בלבד: YT_TEST_OAUTH_BASE / YT_TEST_API_BASE מפנים את הקריאות לשרת דמה.
 const crypto = require('crypto');
+const allow = require('./yt-allow');
 
-const SCOPE = 'https://www.googleapis.com/auth/youtube.readonly';
+const SCOPE = 'openid email https://www.googleapis.com/auth/youtube.readonly';
 const OAUTH = process.env.YT_TEST_OAUTH_BASE || 'https://oauth2.googleapis.com';
 const DEVICE_URL = (process.env.YT_TEST_OAUTH_BASE || 'https://oauth2.googleapis.com') + '/device/code';
 const API = process.env.YT_TEST_API_BASE || 'https://www.googleapis.com/youtube/v3';
@@ -53,6 +55,38 @@ function secure(req) { return /https/i.test(String(req.headers['x-forwarded-prot
 function setCookie(req, res, obj) {
   const v = obj ? seal(obj) : '';
   res.setHeader('Set-Cookie', COOKIE + '=' + v + '; Path=/api; HttpOnly; SameSite=Lax; Max-Age=' + (obj ? MAX_AGE : 0) + (secure(req) ? '; Secure' : ''));
+}
+
+function allowedNow(email) { return allow.isAllowed(email, process.env.YT_ALLOWED_EMAILS); }
+async function revokeTok(token) {
+  if (!token) return;
+  try { await form(OAUTH + '/revoke', { token: token }); } catch (e) {}
+}
+// מוציא אימייל מ-id_token (מועדף), ואם חסר — מ-tokeninfo או מ-userinfo.
+async function emailFromTokens(j) {
+  let email = allow.emailFromIdToken(j && j.id_token);
+  if (email) return email;
+  const tok = (j && (j.id_token || j.access_token)) || '';
+  if (tok) {
+    try {
+      const r = await fetch(OAUTH + '/tokeninfo?' + new URLSearchParams(j.id_token ? { id_token: j.id_token } : { access_token: j.access_token }).toString(), { signal: timeout(8000) });
+      const info = await r.json();
+      if (info && info.email && info.email_verified !== false && info.email_verified !== 'false') email = String(info.email).trim();
+    } catch (e) {}
+  }
+  if (email) return email;
+  if (j && j.access_token) {
+    try {
+      const r = await fetch('https://openidconnect.googleapis.com/v1/userinfo', { signal: timeout(8000), headers: { authorization: 'Bearer ' + j.access_token } });
+      const u = await r.json();
+      if (u && u.email && u.email_verified !== false && u.email_verified !== 'false') email = String(u.email).trim();
+    } catch (e) {}
+  }
+  return email || '';
+}
+async function denySession(req, res, st) {
+  if (st && st.rt) await revokeTok(st.rt);
+  setCookie(req, res, null);
 }
 
 // ---------- עזרים ----------
@@ -161,12 +195,16 @@ function limited(req, name, max, ms) {
   const b = (buckets[k] = (buckets[k] || []).filter(t => now - t < ms)); if (b.length >= max) return true; b.push(now); return false;
 }
 
-module.exports = async (req, res) => {
+async function handler(req, res) {
   res.setHeader('Cache-Control', 'private, no-store');
   const u = new URL(req.url, 'http://x'), a = u.searchParams.get('a') || '', post = req.method === 'POST';
   try {
     if (a === 'status') {
       const st = cookieOf(req);
+      if (st && st.rt && !allowedNow(st.email)) {
+        await denySession(req, res, st);
+        return send(res, 200, { ok: true, enabled: enabled(), signedIn: false, name: '', cid: '' });
+      }
       return send(res, 200, { ok: true, enabled: enabled(), signedIn: !!(enabled() && st && st.rt), name: (st && st.name) || '', cid: (st && st.cid) || '' });
     }
     if (!enabled()) return send(res, 503, { ok: false, error: 'disabled' });
@@ -186,7 +224,13 @@ module.exports = async (req, res) => {
       if (limited(req, 'poll', 400, 1800000)) return send(res, 429, { ok: false, error: 'rate' });
       const { status, j } = await form(OAUTH + '/token', { client_id: clientId(), client_secret: clientSecret(), device_code: dc, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' });
       if (status === 200 && j.access_token && j.refresh_token) {
-        const st = { rt: j.refresh_token, at: j.access_token, exp: Date.now() + (+j.expires_in || 3600) * 1000, name: '', cid: '', lk: 'LL' };
+        const email = await emailFromTokens(j);
+        if (!allowedNow(email)) {
+          await revokeTok(j.refresh_token);
+          await revokeTok(j.access_token);
+          return send(res, 200, { ok: true, state: 'not_allowed', error: 'not_allowed' });
+        }
+        const st = { rt: j.refresh_token, at: j.access_token, exp: Date.now() + (+j.expires_in || 3600) * 1000, name: '', cid: '', lk: 'LL', email: email.toLowerCase() };
         try {
           const me = await yt(req, res, st, '/channels', { part: 'snippet,contentDetails', mine: 'true' });
           const ch = (me.items || [])[0];
@@ -213,6 +257,10 @@ module.exports = async (req, res) => {
     if (!['subs', 'pls', 'pl', 'liked'].includes(a)) return send(res, 400, { ok: false, error: 'unknown' });
     const st = cookieOf(req);
     if (!st || !st.rt) return send(res, 401, { ok: false, error: 'signed_out' });
+    if (!allowedNow(st.email)) {
+      await denySession(req, res, st);
+      return send(res, 403, { ok: false, error: 'not_allowed' });
+    }
     const pt = u.searchParams.get('pt') || '';
     let out;
     if (a === 'subs') out = await subsFeed(req, res, st);
@@ -226,4 +274,6 @@ module.exports = async (req, res) => {
     const code = e.code === 'quota' ? 429 : e.code === 'notfound' ? 404 : e.code === 'forbidden' ? 403 : 502;
     return send(res, code, { ok: false, error: e.code || 'api' });
   }
-};
+}
+module.exports = handler;
+module.exports.allow = allow;

@@ -51,11 +51,14 @@
 <h2 id="data">איזה מידע מעובד, ולמה</h2>
 <p>אין ב-Car Hub חשבון משתמש עצמאי (אין הרשמה אצלנו עם שם או סיסמה). חלק מהתכונות עובדות לגמרי בטלפון, וחלק שולחות מידע לשרת של האתר או לשירות חיצוני — ורק כדי לספק את התכונה שביקשתם.</p>
 
-<h3>התחברות ליוטיוב (אופציונלי)</h3>
-<p>אם בוחרים להתחבר לחשבון יוטיוב, ההתחברות נעשית בשיטת «מכשיר» של גוגל (קוד קצר בכתובת google.com/device). ההרשאה המבוקשת היא הרשאת קריאה בלבד:</p>
-<p dir="ltr" style="text-align:start"><code>https://www.googleapis.com/auth/youtube.readonly</code></p>
-<p>בהרשאה הזו האפליקציה קוראת, ורק כדי להציג אותן במסך היוטיוב: שם הערוץ שלכם, מנויים, רשימות השמעה, וסרטונים שסימנתם בלייק. אין גישה להיסטוריית צפייה או ל«צפייה בהמשך» דרך ה-API הזה, והאפליקציה לא מבקשת הרשאות אחרות (למשל דואר אלקטרוני או שינוי בחשבון).</p>
-<p>אסימון הרענון (refresh token) ואסימון הגישה נשמרים בעוגייה בשם <span dir="ltr">bb_yt</span>: מוצפנת (AES-256-GCM), מסומנת HttpOnly, SameSite=Lax ו-Secure, ונגישה רק לנתיב <span dir="ltr">/api</span> באתר. אין מסד נתונים שלנו שבו נשמרים האסימונים. תוקף העוגייה הוא עד 180 יום, או עד שיוצאים מהחשבון באפליקציה. מפתח ההצפנה נשמר בשרת (משתנה סביבה ייעודי, או בהיעדרו נגזר מסוד הלקוח של גוגל).</p>
+<h3>התחברות ליוטיוב (אופציונלי, בהזמנה בלבד)</h3>
+<p>התחברות לחשבון יוטיוב פתוחה רק לחשבונות שהוזמנו מראש. חיפוש וניגון ממשיכים לעבוד בלי התחברות, לכל המשתמשים. אם חשבון לא מורשה מנסה להתחבר, האישור נדחה והאסימון מבוטל אצל גוגל.</p>
+<p>אם בוחרים להתחבר, ההתחברות נעשית בשיטת «מכשיר» של גוגל (קוד קצר בכתובת google.com/device). ההרשאות המבוקשות הן:</p>
+<ul>
+  <li>הרשאת קריאה בלבד ליוטיוב: <span dir="ltr"><code>https://www.googleapis.com/auth/youtube.readonly</code></span> — כדי להציג במסך את שם הערוץ, המנויים, רשימות ההשמעה והסרטונים שסימנתם בלייק. אין גישה להיסטוריית צפייה או ל«צפייה בהמשך» דרך ה-API הזה, ואין הרשאה לשנות דבר בחשבון.</li>
+  <li><span dir="ltr"><code>openid</code></span> ו-<span dir="ltr"><code>email</code></span> — רק כדי לוודא שהחשבון נמצא ברשימת המוזמנים. כתובת הדואר לא משמשת למשלוח הודעות, לא נשמרת במסד נתונים, ונשמרת לכל היותר בעוגייה המוצפנת במכשיר (יחד עם אסימוני הגישה).</li>
+</ul>
+<p>אסימון הרענון (refresh token), אסימון הגישה וכתובת הדואר (לבדיקת ההזמנה) נשמרים בעוגייה בשם <span dir="ltr">bb_yt</span>: מוצפנת (AES-256-GCM), מסומנת HttpOnly, SameSite=Lax ו-Secure, ונגישה רק לנתיב <span dir="ltr">/api</span> באתר. אין מסד נתונים שלנו שבו נשמרים האסימונים או כתובות הדואר. תוקף העוגייה הוא עד 180 יום, או עד שיוצאים מהחשבון באפליקציה. מפתח ההצפנה נשמר בשרת (משתנה סביבה ייעודי, או בהיעדרו נגזר מסוד הלקוח של גוגל).</p>
 <p>ביציאה מהחשבון האפליקציה מבטלת את האסימון אצל גוגל ומוחקת את העוגייה.</p>
 
 <h3>חיפוש ביוטיוב</h3>
@@ -141,7 +144,7 @@
 
 <h2>What is processed</h2>
 <ul>
-  <li><b>Optional Google / YouTube sign-in.</b> Scope: <span dir="ltr">https://www.googleapis.com/auth/youtube.readonly</span> only (read-only). Used to display your channel name, subscriptions, playlists and liked videos. Watch Later and watch history are not available through this API. A refresh token is stored only in an encrypted HttpOnly cookie (<span dir="ltr">bb_yt</span>, AES-256-GCM, Path=/api, SameSite=Lax, Secure, up to 180 days) on your device, not in our own database. Signing out revokes the token at Google and deletes the cookie.</li>
+  <li><b>Optional, invitation-only Google / YouTube sign-in.</b> Search and playback work without signing in. Sign-in is limited to invited accounts. Scopes: <span dir="ltr">https://www.googleapis.com/auth/youtube.readonly</span> (read-only: channel name, subscriptions, playlists and liked videos; Watch Later and watch history are not available through this API) and <span dir="ltr">openid</span> + <span dir="ltr">email</span> (used only to check the invitation list). The email address is not used to send messages and is not stored in a database; it is kept at most in the encrypted HttpOnly cookie (<span dir="ltr">bb_yt</span>, AES-256-GCM, Path=/api, SameSite=Lax, Secure, up to 180 days) on your device, together with the tokens. If an account is not invited, the token is revoked at Google and no cookie is set. Signing out also revokes the token and deletes the cookie.</li>
   <li><b>YouTube search.</b> Your search query is sent via our server to YouTube, and if that fails, to independent Invidious or Piped instances. Sign-in is not required for search. Local search/watch history may be stored on the device.</li>
   <li><b>Song recognition.</b> A short microphone clip is sent through our server to AudD. We do not keep the recording after the request finishes. What AudD retains, if anything, is governed by AudD’s policy. Results may be stored locally on the device (about 30 items).</li>
   <li><b>Location</b> (if you allow it): used on the device for weather, food and points of interest along the route, a fuel-saving estimate, a 10 km timer, and hiding video above 30 km/h. Coordinates are sent to Open-Meteo (forecast) and Nominatim / OpenStreetMap (place name and map tiles). Tapping “navigate” opens Waze or Google Maps with the destination. We do not keep a location history on our servers. If no fix is available, some screens fall back to a default area (Ashkelon) and say so.</li>
