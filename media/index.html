@@ -16,7 +16,6 @@
 </div>
 
 <section id="player" class="player hidden" aria-live="polite">
-  <div class="prow"><button class="btn pback" type="button" id="pback">→ חזרה לרשימה</button><button class="btn dgb" type="button" id="diagBtn" aria-label="אבחון">ℹ️ אבחון</button></div>
   <div class="pbox" id="pbox">
     <video id="mv" playsinline preload="metadata"></video>
     <div class="cover hidden" id="cover">
@@ -46,9 +45,12 @@
     <button class="btn kb" type="button" id="fwdBtn" aria-label="קדימה 10 שניות">⏩<small>10</small></button>
     <button class="btn kb" type="button" id="nextBtn" aria-label="הבא">⏭</button>
   </div>
+  <button class="btn fs-exit hidden" type="button" id="fsExit" aria-label="יציאה ממסך מלא">✕</button>
   <div class="ctl2">
+    <button class="btn tg fsb" type="button" id="fsBtn">⛶ מסך מלא</button>
     <button class="btn tg" type="button" id="shufBtn">🔀 ערבוב</button>
     <button class="btn tg" type="button" id="repBtn">🔁 חזרה: כבוי</button>
+    <button class="btn minb" type="button" id="minBtn">⬇ לרשימה</button>
     <button class="btn x" type="button" id="closeBtn">✕ סגור נגן</button>
   </div>
 </section>

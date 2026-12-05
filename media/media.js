@@ -434,10 +434,12 @@
   }
   function seekBy(s) { if (!cur || !isFinite(mv.duration)) return; mv.currentTime = Math.max(0, Math.min(mv.duration - 0.5, mv.currentTime + s)); }
   function closePlayer() {
+    if (fs) exitFs(false);
     savePos(); wantPlay = false; cancelXcode(); hideErr(); clearFirstPlay(); try { mv.pause(); mv.removeAttribute('src'); mv.load(); } catch (e) {}
     if (mv !== realV) { mv = realV; } path = 'web';
+    try { realV.muted = false; realV.volume = 1; } catch (e) {}
     minimized = false; cur = null; queue = []; order = []; op = -1; notifyPlaying(false); try { if (B && B.mediaStop) B.mediaStop(); } catch (e) {}
-    clearStall(); mv.volume = 1;
+    clearStall(); mv.volume = 1; showDiag(false);
     paintPlayer(); renderMain();
   }
   function savePos() {
@@ -544,12 +546,17 @@
     if (prev !== mv || p === 'xcode') { try { prev.pause(); prev.removeAttribute('src'); prev.load(); } catch (e) {} }
     if (p === 'native') {
       nvRectKey = ''; pendingSeek = 0;
+      try { realV.muted = true; realV.volume = 0; } catch (e) {}
       if (wantPlay) notifyPlaying(true);
-      NV.open(it, at, wantPlay); syncNativeRect();
+      NV.open(it, at, wantPlay); try { NV.volume = 1; } catch (e) {}
+      syncNativeRect();
       if (wantPlay) armFirstPlay(it, 9000);
     } else if (p === 'xcode') {
+      try { realV.muted = false; realV.volume = 1; } catch (e) {}
+      if (fs) exitFs(false);
       startXcode(it);
     } else {
+      try { realV.muted = false; realV.volume = 1; } catch (e) {}
       realV.src = it.src; try { realV.load(); } catch (e) {}
       if (wantPlay) { doPlay(); armFirstPlay(it, 6000); }
     }
@@ -564,9 +571,10 @@
       var n = nextPath();
       if (n) { startPath(cur, n, path + ' failed'); return; }
     }
+    if (fs) exitFs(false);
     var cn0 = cur.type === 'video' ? codecName(cur) : '';
     showErr('לא ניתן לנגן את הקובץ הזה' + (cn0 ? ' (' + cn0 + ')' : cur.mime ? ' (' + cur.mime + ')' : '') +
-      (cur.type === 'video' && !SIM ? (hasNative() ? '. ניסיתי: ' + pathLog.map(function (x) { return PATH_HE[x.split('(')[0]] || x; }).join(' ← ') + '. צלמו מסך עם חלון האבחון ושלחו.' : '. עדכנו את האפליקציה לגרסה 2.12 – היא מנגנת סרטוני מצלמה (HEVC/HDR) בנגן של הטלפון.') : ''));
+      (cur.type === 'video' && !SIM ? (hasNative() ? '. ניסיתי: ' + pathLog.map(function (x) { return PATH_HE[x.split('(')[0]] || x; }).join(' ← ') + '. צלמו מסך עם חלון האבחון ושלחו.' : '. עדכנו את האפליקציה לגרסה 2.13 – היא מנגנת סרטוני מצלמה (HEVC/HDR) בנגן של הטלפון, עם שמע.') : ''));
     if (cur.type === 'video') showDiag(true);
     else if (op < order.length - 1) setTimeout(function () { if (!$('perr').classList.contains('hidden')) step(1, true); }, 4000);
   }
@@ -648,7 +656,7 @@
     return 'web rs=' + realV.readyState + ' ns=' + realV.networkState + ' err=' + (e ? e.code + ':' + (e.message || '') : '-') + ' vw=' + realV.videoWidth + ' t=' + (realV.currentTime || 0).toFixed(1) +
       ' | native st=' + (n.st || '-') + (n.err ? ' ' + n.err : '') + ' w=' + (n.w || 0) + ' pos=' + ((n.pos || 0) / 1000).toFixed(1) + (n.decoder ? ' dec=' + n.decoder : '');
   }
-  function showDiag(on) { diagOn = on; $('diag').classList.toggle('hidden', !on); $('diagBtn').classList.toggle('on', on); paintDiag(); }
+  function showDiag(on) { diagOn = !!on; $('diag').classList.toggle('hidden', !diagOn); paintDiag(); }
   function paintDiag() {
     if (!diagOn) return;
     var L = [], i = cur && cur.type === 'video' ? infoOf(cur) : null, ver = '';
@@ -658,8 +666,10 @@
       L.push('item ' + cur.type + ':' + cur.id + ' «' + cur.title + '» ' + (cur.mime || '') + ' ' + (cur.width || '?') + 'x' + (cur.height || '?') + ' ' + (cur.size ? mb(cur.size) : '') + ' 📁' + (cur.folder || ''));
       if (i) L.push('codec ' + (i.mime || '?') + ' profile=' + i.profile + ' bitDepth=' + i.bitDepth + ' hdr=' + i.hdr + ' transfer=' + i.colorTransfer + ' ' + i.w + 'x' + i.h + ' fps=' + i.fps + ' br=' + Math.round((i.bitrate || 0) / 1e6) + 'Mbps platformDecoder=' + i.platformDecoder);
       else if (cur.type === 'video') L.push('codec: videoInfo לא זמין');
-      L.push('path ' + path + (confirmed ? ' ✓' : '') + ' · tried ' + pathLog.join(' → ') + ' · want=' + wantPlay);
+      L.push('path ' + path + (confirmed ? ' ✓' : '') + ' · tried ' + pathLog.join(' → ') + ' · want=' + wantPlay + (fs ? ' · FS' : ''));
       L.push(elState());
+      var ns = NV.state();
+      if (ns && (ns.audio || ns.focus || ns.vol != null)) L.push('audio mime=' + (ns.audio || '-') + ' dec=' + (ns.audioDec || '-') + ' hasAudio=' + ns.hasAudio + ' vol=' + ns.vol + ' focus=' + JSON.stringify(ns.focus || {}));
       if (xcStatus) L.push('xcode ' + JSON.stringify(xcStatus));
     } else L.push('אין סרטון פתוח');
     var lines = [];
@@ -751,8 +761,13 @@
     $('shufBtn').classList.toggle('on', !!S.shuffle);
     $('repBtn').classList.toggle('on', S.repeat !== 'off');
     $('repBtn').textContent = S.repeat === 'one' ? '🔂 חזרה: שיר אחד' : S.repeat === 'all' ? '🔁 חזרה: הכול' : '🔁 חזרה: כבוי';
+    $('fsBtn').classList.toggle('hidden', !v || !on);
+    $('fsBtn').classList.toggle('on', fs);
+    $('fsBtn').textContent = fs ? '⛶ יציאה' : '⛶ מסך מלא';
+    $('minBtn').classList.toggle('hidden', !v || !on);
     $('spdNote').classList.toggle('hidden', !(v && !locked && !speedKnown()));
     paintPlayBtn(); paintTime(); paintMini(); pushSession();
+    if (fs) syncNativeRect();
   }
   $('artImg').addEventListener('error', function () { this.style.display = 'none'; });
   setInterval(function () { if (cur && isVideo() && !locked) $('spdNote').classList.toggle('hidden', speedKnown()); }, 1500);
@@ -806,26 +821,60 @@
     renderMain(); paintSbox(); try { window.scrollTo(0, 0); } catch (e) {}
   }
 
-  // ---------- ניווט: היסטוריה (כפתור 'חזרה' של הטלפון) + כפתור חזרה על המסך (ברכב אין כפתור חזרה) ----------
-  // חזרה מסרטון = מכווצים לסרגל התחתון (הסרטון ממשיך כשמע) ונשארים ברשימה; חזרה מתיקייה = לכל התיקיות; רק אחר כך יוצאים מהאריח.
-  var hdepth = 0;
+  // ---------- ניווט + מסך מלא ----------
+  // חזרה מסרטון = מכווצים לסרגל התחתון (הסרטון ממשיך כשמע); בטלפון: Back יוצא קודם ממסך מלא. ברכב (אין Back): ⬇ לרשימה / לשוניות / ✕ במסך מלא.
+  var hdepth = 0, fs = false, fsChrome = false, fsChromeTO = null, popIgnore = 0, lastTap = 0, tapTO = null;
   function pushView(k) { try { history.pushState({ md: k }, ''); hdepth++; } catch (e) {} }
-  function minimizeVideo() { if (cur && isVideo() && !minimized) { minimized = true; paintPlayer(); } }
+  function setFsChrome(on) {
+    fsChrome = !!(fs && on);
+    document.body.classList.toggle('fschrome', fsChrome);
+    $('fsExit').classList.toggle('hidden', !fsChrome);
+    clearTimeout(fsChromeTO);
+    if (fsChrome) fsChromeTO = setTimeout(function () { setFsChrome(false); }, 4000);
+    nvRectKey = ''; syncNativeRect();
+  }
+  function enterFs() {
+    if (!cur || !isVideo() || minimized) return;
+    if (!fs) { fs = true; pushView('fs'); }
+    document.body.classList.add('fs');
+    $('player').classList.add('fs');
+    setFsChrome(true);
+    paintPlayer();
+    try { window.scrollTo(0, 0); } catch (e) {}
+  }
+  function exitFs(fromPop) {
+    if (!fs) return;
+    fs = false; fsChrome = false; clearTimeout(fsChromeTO);
+    document.body.classList.remove('fs', 'fschrome');
+    $('player').classList.remove('fs');
+    $('fsExit').classList.add('hidden');
+    nvRectKey = ''; paintPlayer(); syncNativeRect();
+    if (!fromPop) { popIgnore++; try { history.back(); } catch (e) { popIgnore--; } }
+  }
+  function toggleFs() { if (fs) exitFs(false); else enterFs(); }
+  function minimizeVideo() {
+    if (fs) exitFs(false);
+    if (cur && isVideo() && !minimized) { minimized = true; paintPlayer(); }
+  }
   function backToList() {
     if (!cur) return;
+    if (fs) exitFs(false);
     minimized = true; paintPlayer();
     try { window.scrollTo(0, 0); } catch (e) {}
   }
   function expandPlayer() {
-    if (!cur) return; var was = minimized; minimized = false; paintPlayer();
+    if (!cur) return; if (fs) exitFs(false);
+    var was = minimized; minimized = false; paintPlayer();
     if (was && isVideo()) pushView('player');
     try { window.scrollTo(0, 0); } catch (e) {}
   }
   window.addEventListener('popstate', function () {
+    if (popIgnore > 0) { popIgnore--; hdepth = Math.max(0, hdepth - 1); return; }
     hdepth = Math.max(0, hdepth - 1);
+    if (fs) { exitFs(true); return; }
     if (cur && isVideo() && !minimized) { minimized = true; paintPlayer(); try { window.scrollTo(0, 0); } catch (e) {} return; }
     if (tab === 'folders' && folder) { folder = null; renderMain(); try { window.scrollTo(0, 0); } catch (e) {} return; }
-    if (hdepth > 0) { try { history.back(); } catch (e) {} }     // רשומות ישנות שכבר לא מייצגות מסך → מדלגים עד ליציאה
+    if (hdepth > 0) { try { history.back(); } catch (e) {} }
   });
 
   // ---------- events ----------
@@ -879,9 +928,32 @@
     $('perrNext').addEventListener('click', function () { hideErr(); step(1); });
     $('perrClose').addEventListener('click', closePlayer);
     $('miniUp').addEventListener('click', expandPlayer);
-    $('pback').addEventListener('click', backToList);
+    $('minBtn').addEventListener('click', backToList);
+    $('fsBtn').addEventListener('click', function (e) { e.stopPropagation(); toggleFs(); });
+    $('fsExit').addEventListener('click', function (e) { e.stopPropagation(); exitFs(false); });
     $('xcCancel').addEventListener('click', closePlayer);
-    $('diagBtn').addEventListener('click', function () { showDiag(!diagOn); });
+    // אבחון מוסתר: לחיצה ארוכה על שם הסרטון, ונפתח לבד בכישלון מוחלט
+    function bindDiagHold(el) {
+      var t = 0;
+      el.addEventListener('pointerdown', function () { clearTimeout(t); t = setTimeout(function () { showDiag(!diagOn); }, 800); });
+      el.addEventListener('pointerup', function () { clearTimeout(t); });
+      el.addEventListener('pointerleave', function () { clearTimeout(t); });
+      el.addEventListener('pointercancel', function () { clearTimeout(t); });
+      el.addEventListener('contextmenu', function (e) { e.preventDefault(); showDiag(!diagOn); });
+    }
+    bindDiagHold($('vTitle')); bindDiagHold($('wTitle'));
+    $('pbox').addEventListener('click', function (e) {
+      if (!cur || !isVideo() || minimized) return;
+      var now = Date.now();
+      if (now - lastTap < 420) { clearTimeout(tapTO); tapTO = null; lastTap = 0; toggleFs(); return; }
+      lastTap = now;
+      if (fs) { clearTimeout(tapTO); tapTO = setTimeout(function () { tapTO = null; setFsChrome(!fsChrome); }, 420); }
+    });
+    $('player').addEventListener('click', function (e) {
+      if (!fs || e.target.closest('#pbox') || e.target.closest('#fsExit')) return;
+      setFsChrome(true);
+    });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && fs) { exitFs(false); e.preventDefault(); } }, true);
     try { history.replaceState({ md: 'root' }, ''); } catch (e) {}
     $('shufBtn').addEventListener('click', function () {
       S.shuffle = !S.shuffle; save();
@@ -914,7 +986,7 @@
     }
   }
   window.__media = {
-    state: function () { return { mode: mode, tab: tab, locked: locked, kmh: kmh, cur: cur && (cur.type + ':' + cur.id), playing: playingNow(), t: mv.currentTime, n: { audio: lib.audio.length, video: lib.video.length }, queue: order.length, op: op, shuffle: !!S.shuffle, repeat: S.repeat, search: search, folder: folder && folder.name }; },
+    state: function () { return { mode: mode, tab: tab, locked: locked, kmh: kmh, cur: cur && (cur.type + ':' + cur.id), playing: playingNow(), t: mv.currentTime, n: { audio: lib.audio.length, video: lib.video.length }, queue: order.length, op: op, shuffle: !!S.shuffle, repeat: S.repeat, search: search, folder: folder && folder.name, minimized: minimized, fs: fs, fsChrome: fsChrome, path: path, diagOn: diagOn, wantPlay: wantPlay }; },
     feed: function (v) { feed(v); }, lock: function () { return locked; }
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
