@@ -7,7 +7,7 @@
    fx/fy = שבר (0..1) מתוך המסגרת #fbox; האפליקציה מחשבת את הפסים השחורים, הסיבוב ואת הנקודה בטלפון (MirrorMath).
    גרירה ברכב מגיעה כ-AAInput.steer(dx,dy) (רק הפרשים – אנדרואיד אוטו לא מוסר איפה האצבע) ונשלחת כהחלקה ממרכז התמונה.
    smState() מחזיר גם ctl (שירות הנגישות פעיל), ctlR/ctlN (תוצאת הפעולה האחרונה), vol/volMax/muted.
-   מסך מלא: כפתור בפס העליון; הבחירה ב-localStorage (carhub.mirrorFs). */
+   מסך מלא: כפתור בפס העליון; הבחירה ב-localStorage (carhub.mirrorFs). 2.20: smFullscreen(on) – מסך מלא אמיתי, יציאה בלחיצה כפולה בפינה. */
 (function () {
   'use strict';
   var LOCK_KMH = 30, UNLOCK_KMH = 25, UNLOCK_HOLD_MS = 6000, FRESH_MS = 10000;
@@ -219,8 +219,23 @@
   // ---------- fullscreen ----------
   // הכפתור בפס העליון (ליד «בית»). במסך מלא הפס נשאר דק עם בית + יציאה – אי אפשר לשים כפתור מעל התמונה,
   // כי האפליקציה מציירת TextureView מעל #fbox ומעבירה אליו את הלחיצות. הבחירה נשמרת ב-localStorage.
-  var FS_KEY = 'carhub.mirrorFs';
-  var fs = false, prefFs = false, popIgnore = 0, fsPushed = false;
+  // 2.20+: AACar.smFullscreen(on) → האפליקציה מעלימה את הכפתורים שלה (בית/עין/רענון) ונותנת לדף את כל המשטח;
+  // אז גם הפס הדק שלנו נעלם (body.truefs). יציאה: לחיצה כפולה בפינה, «יציאה» בפס של אנדרואיד אוטו, «חזרה», Escape.
+  // ב-2.19 ובטלפון (smFullscreen חסר או מחזיר false) נשאר הפס הדק עם «יציאה ממסך מלא».
+  var FS_KEY = 'carhub.mirrorFs', CORNER_FRAC = 0.16, DBL_MS = 450;
+  var fs = false, prefFs = false, popIgnore = 0, fsPushed = false, truefs = false, cornerT = null, hintT = null;
+  function nativeFs(on) { try { if (B && typeof B.smFullscreen === 'function') return !!B.smFullscreen(!!on); } catch (e) {} return false; }
+  function showHint() {
+    var h = $('fsHint'); if (!h) return;
+    h.classList.remove('hidden', 'fade'); clearTimeout(hintT);
+    hintT = setTimeout(function () { h.classList.add('fade'); hintT = setTimeout(function () { h.classList.add('hidden'); }, 600); }, 3000);
+  }
+  function inCorner(e) {
+    var r = $('fbox').getBoundingClientRect(); if (!(r.width > 4 && r.height > 4)) return false;
+    var z = Math.max(48, Math.min(r.width, r.height) * CORNER_FRAC);
+    var x = e.clientX - r.left, y = e.clientY - r.top;
+    return (x <= z || x >= r.width - z) && (y <= z || y >= r.height - z);
+  }
   try { prefFs = localStorage.getItem(FS_KEY) === '1'; } catch (e) {}
   function saveFs(on) { prefFs = !!on; try { localStorage.setItem(FS_KEY, on ? '1' : '0'); } catch (e) {} }
   function paintFsBtn() {
@@ -232,12 +247,17 @@
   function enterFs() {
     if (fs || !isLive()) return;
     fs = true; document.body.classList.add('fs'); saveFs(true); paintFsBtn();
+    truefs = nativeFs(true); document.body.classList.toggle('truefs', truefs);
+    showHint();
     try { history.pushState({ mr: 'fs' }, ''); fsPushed = true; } catch (e) {}
     rectKey = ''; syncRect(); setTimeout(syncRect, 30);
   }
-  function exitFs(fromPop, keepPref) {
+  function exitFs(fromPop, keepPref, fromNative) {
     if (!fs) return;
-    fs = false; document.body.classList.remove('fs');
+    fs = false; document.body.classList.remove('fs', 'truefs');
+    if (truefs && !fromNative) nativeFs(false);
+    truefs = false; clearTimeout(cornerT); cornerT = null;
+    var h = $('fsHint'); if (h) h.classList.add('hidden');
     if (!keepPref) saveFs(false);
     paintFsBtn();
     if (fsPushed && !fromPop) { fsPushed = false; popIgnore++; try { history.back(); } catch (e) { popIgnore--; } } else fsPushed = false;
@@ -252,6 +272,7 @@
     if (isLive()) enterFs();
     else { saveFs(!prefFs); paintFsBtn(); }
   }
+  window.__aaFsExit = function () { if (fs) exitFs(false, false, true); };   // מהאפליקציה: «יציאה» בפס / «חזרה»
   window.addEventListener('popstate', function () { if (popIgnore > 0) { popIgnore--; return; } if (fs) exitFs(true); });
 
   // ---------- events ----------
@@ -263,6 +284,12 @@
     if (t && t.id === 'startBtn') { start(); return; }
     if (t && t.id === 'cancelBtn') { stop(); return; }
     // touches on the picture reach the page (pass-through overlay)
+    if (fs && inCorner(e)) {   // לחיצה כפולה בפינה = יציאה; לחיצה בודדת עוברת לטלפון אחרי השהיה קצרה
+      if (cornerT) { clearTimeout(cornerT); cornerT = null; exitFs(); return; }
+      var pt = { clientX: e.clientX, clientY: e.clientY };
+      cornerT = setTimeout(function () { cornerT = null; tapPicture(pt); }, DBL_MS);
+      return;
+    }
     tapPicture(e);
   });
   $('rc').addEventListener('click', function (e) {
@@ -278,11 +305,11 @@
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && fs) exitFs(); });
   window.addEventListener('resize', function () { rectKey = ''; syncRect(); });
   document.addEventListener('visibilitychange', function () { syncPause(); syncRect(); });
-  window.addEventListener('pagehide', function () { call('smStop'); });
+  window.addEventListener('pagehide', function () { if (truefs) nativeFs(false); call('smStop'); });
 
   if (sim) { kmh = rawKmh = sim === 'fast' ? 62 : 0; lastFresh = Date.now(); locked = sim === 'fast' && SL.enabled(); }
   render(); paintChip(); applyLock();
   if (hasBridge()) { poll(); setInterval(poll, 400); }
   setInterval(syncRect, 250);
-  window.__mr = { state: function () { return { st: S.st, why: S.why, locked: locked, fs: fs, prefFs: prefFs, live: isLive(), status: $('status').textContent, ctl: !!S.ctl, longNext: longNext, rc: !$('rc').classList.contains('hidden'), help: helpOpen }; }, setState: function (j) { S = j; render(); paintStatus(); }, feed: function (v) { lastNative = Date.now(); feed(v); }, box: function () { var r = $('fbox').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }, frac: function (cx, cy) { var r = $('fbox').getBoundingClientRect(); return { x: (cx - r.left) / r.width, y: (cy - r.top) / r.height }; } };
+  window.__mr = { state: function () { return { st: S.st, why: S.why, locked: locked, fs: fs, prefFs: prefFs, truefs: truefs, live: isLive(), status: $('status').textContent, ctl: !!S.ctl, longNext: longNext, rc: !$('rc').classList.contains('hidden'), help: helpOpen }; }, setState: function (j) { S = j; render(); paintStatus(); }, feed: function (v) { lastNative = Date.now(); feed(v); }, box: function () { var r = $('fbox').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }, frac: function (cx, cy) { var r = $('fbox').getBoundingClientRect(); return { x: (cx - r.left) / r.width, y: (cy - r.top) / r.height }; } };
 })();

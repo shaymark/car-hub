@@ -38,8 +38,13 @@ const B = 'http://localhost:' + PORT;
         smAudio: function () {}
       };
     });
+    if (opts && opts.native) await p.evaluateOnNewDocument(() => {
+      window.__fsCalls = []; window.__taps = [];
+      window.AACar.smFullscreen = function (on) { window.__fsCalls.push(on); return true; };
+      window.AACar.smTap = function (x, y, l) { window.__taps.push([x, y, l]); return 'ok'; };
+    });
     // Isolate this page's pref from earlier tests (same origin / same profile).
-    const ls = Object.assign({ 'carhub.mirrorFs': null }, (opts && opts.ls) || {});
+    const ls = Object.assign({ 'carhub.mirrorFs': null, 'carhub.speedLock': null }, (opts && opts.ls) || {});
     await p.evaluateOnNewDocument(ls => {
       for (const k of Object.keys(ls)) {
         if (ls[k] == null) localStorage.removeItem(k);
@@ -178,6 +183,50 @@ const B = 'http://localhost:' + PORT;
   await p3.screenshot({ path: '/workspace/carhub-mirror-normal.png' });
   ok('no page errors after screenshots', p3.__e.length === 0, p3.__e.join('|'));
   await p3.close();
+
+  console.log('# 2.20 native true fullscreen');
+  const n = await open('/mirror/?sim=stop', { native: true });
+  await live(n); await sleep(60);
+  await n.click('#fsBtn'); await sleep(120);
+  const tf = await n.evaluate(() => ({ s: window.__mr.state(), calls: window.__fsCalls.slice(), top: getComputedStyle(document.querySelector('.top')).display, box: window.__mr.box(), hint: !document.getElementById('fsHint').classList.contains('hidden'), vw: innerWidth, vh: innerHeight }));
+  ok('native: enter calls smFullscreen(true), truefs on', tf.s.fs && tf.s.truefs && tf.calls.join() === 'true', JSON.stringify(tf.calls));
+  ok('native: top bar hidden (no buttons of ours)', tf.top === 'none');
+  ok('native: picture frame fills the whole viewport', tf.box.x <= 1 && tf.box.y <= 1 && Math.abs(tf.box.w - tf.vw) <= 2 && Math.abs(tf.box.h - tf.vh) <= 2, JSON.stringify(tf.box));
+  ok('native: exit hint shown on entering', tf.hint);
+  const rect = await n.evaluate(() => (window.__smRects || []).slice(-1)[0]);
+  ok('native: smRect = full viewport, clip from 0', rect && rect.y <= 1 && rect.ct <= 1 && Math.abs(rect.h - tf.vh) <= 2 && rect.vis, JSON.stringify(rect));
+  await fakePhone(n);
+  await n.screenshot({ path: '/workspace/carhub-mirror-truefull.png' });
+  await sleep(3800);
+  ok('native: hint fades after ~3s', await n.evaluate(() => document.getElementById('fsHint').classList.contains('hidden')));
+  // centre tap goes straight to the phone
+  await n.mouse.click(640, 360); await sleep(60);
+  ok('native: centre tap forwarded immediately (0.5,0.5)', await n.evaluate(() => window.__taps.length === 1 && Math.abs(window.__taps[0][0] - 0.5) < 0.01 && Math.abs(window.__taps[0][1] - 0.5) < 0.01), JSON.stringify(await n.evaluate(() => window.__taps)));
+  // single corner tap: forwarded after the double-tap window, fullscreen stays
+  await n.mouse.click(20, 20); await sleep(100);
+  ok('native: single corner tap waits', await n.evaluate(() => window.__taps.length === 1));
+  await sleep(500);
+  ok('native: single corner tap then forwarded, still fullscreen', await n.evaluate(() => window.__taps.length === 2 && window.__mr.state().fs));
+  // double tap in a corner exits
+  await n.mouse.click(1260, 700); await sleep(120); await n.mouse.click(1260, 700); await sleep(150);
+  const ex = await n.evaluate(() => ({ s: window.__mr.state(), calls: window.__fsCalls.slice(), taps: window.__taps.length, top: getComputedStyle(document.querySelector('.top')).display, ls: localStorage.getItem('carhub.mirrorFs') }));
+  ok('native: double tap in corner exits, smFullscreen(false), no tap sent', !ex.s.fs && !ex.s.truefs && ex.calls.join() === 'true,false' && ex.taps === 2 && ex.top !== 'none' && ex.ls === '0', JSON.stringify(ex));
+  // exit from the car (strip «יציאה» / Back) → __aaFsExit, no second native call
+  await n.click('#fsBtn'); await sleep(80);
+  await n.evaluate(() => window.__aaFsExit()); await sleep(80);
+  const ne = await n.evaluate(() => ({ s: window.__mr.state(), calls: window.__fsCalls.slice() }));
+  ok('native: __aaFsExit leaves fullscreen without calling native again', !ne.s.fs && ne.calls.join() === 'true,false,true', JSON.stringify(ne.calls));
+  // speed lock still covers the whole screen in true fullscreen
+  await n.click('#fsBtn'); await sleep(80);
+  await n.evaluate(() => { window.__mr.feed(90); }); await sleep(200);
+  const lk = await n.evaluate(() => { const c = document.getElementById('cover').getBoundingClientRect(); return { locked: window.__mr.state().locked, tf: window.__mr.state().truefs, shown: !document.getElementById('cover').classList.contains('hidden'), w: c.width, h: c.height }; });
+  ok('native: speed-lock cover fills the screen in true fullscreen', lk.locked && lk.tf && lk.shown && lk.w > 1200 && lk.h > 700, JSON.stringify(lk));
+  await n.screenshot({ path: '/workspace/carhub-mirror-truefull-locked.png' });
+  // double-tap corner works on the lock cover too
+  await n.mouse.click(20, 700); await sleep(120); await n.mouse.click(20, 700); await sleep(150);
+  ok('native: corner double tap exits even while locked', await n.evaluate(() => !window.__mr.state().fs));
+  ok('native: no page errors', n.__e.length === 0, n.__e.join('|'));
+  await n.close();
 
   await b.close(); srv.close();
   console.log(fail ? 'FAILED' : 'ALL PASSED');
