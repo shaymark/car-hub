@@ -10,6 +10,7 @@
 (function () {
   'use strict';
   var LOCK_KMH = 30, UNLOCK_KMH = 25, UNLOCK_HOLD_MS = 6000, FRESH_MS = 10000;
+  var SL = window.CarHubSpeedLock || { enabled: function () { return true; }, onChange: function () {} };   // /common/speedlock.js: «נעילת נסיעה» (הגדרות)
   var $ = function (id) { return document.getElementById(id); };
   var Q = new URLSearchParams(location.search);
   var sim = Q.get('sim'); if (sim && !/^(stop|fast)$/.test(sim)) sim = 'stop';
@@ -43,6 +44,7 @@
   }, 1500);
   function fresh() { return sim || Date.now() - lastFresh < FRESH_MS; }
   function evalLock() {
+    if (!SL.enabled()) { if (locked) { locked = false; belowSince = null; applyLock(); } paintChip(); return; }   // הנעילה כבויה בהגדרות
     var now = Date.now(), was = locked;
     if (kmh != null) {
       var hi = Math.max(kmh, rawKmh || 0);
@@ -55,14 +57,16 @@
     if (locked !== was) applyLock();
     paintChip();
   }
-  function setChip(cls, t) { var c = $('spd'); c.className = 'chip ' + cls; c.textContent = t; }
+  function setChip(cls, t) { if (!SL.enabled()) t += ' · 🔓 ללא נעילה'; var c = $('spd'); c.className = 'chip ' + cls; c.textContent = t; }
   function paintChip() {
     if (sim) { setChip('sim', 'הדגמה · ' + Math.round(kmh || 0) + ' קמ"ש'); return; }
     if (kmh == null) { setChip('', 'מהירות לא ידועה'); return; }
     if (!fresh()) { setChip(locked ? 'lock' : '', locked ? 'נעול · אין אות GPS' : 'אין אות GPS'); return; }
     setChip(locked ? 'lock' : 'ok', Math.round(kmh) + ' קמ"ש' + (locked ? ' · נעול' : ''));
   }
-  setInterval(function () { if (!sim) evalLock(); else paintChip(); }, 1000);
+  function simSync() { var want = sim === 'fast' && SL.enabled(); if (want !== locked) { locked = want; applyLock(); } paintChip(); }
+  setInterval(function () { if (!sim) evalLock(); else simSync(); }, 1000);
+  SL.onChange(function () { if (!sim) evalLock(); else simSync(); });
 
   // ---------- mirror state ----------
   var S = { st: 'idle' }, pausedSent = null, startedAt = 0, liveSince = 0;
@@ -254,7 +258,7 @@
   document.addEventListener('visibilitychange', function () { syncPause(); syncRect(); });
   window.addEventListener('pagehide', function () { call('smStop'); });
 
-  if (sim) { kmh = rawKmh = sim === 'fast' ? 62 : 0; lastFresh = Date.now(); locked = sim === 'fast'; }
+  if (sim) { kmh = rawKmh = sim === 'fast' ? 62 : 0; lastFresh = Date.now(); locked = sim === 'fast' && SL.enabled(); }
   render(); paintChip(); applyLock();
   if (hasBridge()) { poll(); setInterval(poll, 400); }
   setInterval(syncRect, 250);
