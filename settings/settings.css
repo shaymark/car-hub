@@ -5,7 +5,7 @@ body.st .top{position:sticky;top:0;z-index:5;background:linear-gradient(#0b0f17 
 .hidden{display:none!important}
 .chip{font-size:2.8vh;font-weight:800;padding:1.2vh 2.2vh;border-radius:3vh;background:#2a303d;color:#c5cbd8;white-space:nowrap}
 .chip.ok{background:#17402b;color:#8df0b3}.chip.sim{background:#2d2a52;color:#c9c4ff}.chip.off{background:#4a3a14;color:#ffd98a}
-.wrap{max-width:min(94vw,1100px);margin:0 auto;padding:1vh 3vw 8vh}
+.wrap{max-width:min(94vw,1100px);margin:0 auto;padding:1vh 3vw 8vh;display:flex;flex-direction:column;gap:2.6vh}
 .card{background:#141b2a;border-radius:3vh;padding:3vh 3.4vh;box-shadow:0 1vh 4vh rgba(0,0,0,.4);border:.3vh solid #1f2a40}
 .card.off{border-color:#7a5a14}
 .ch{display:flex;align-items:center;justify-content:space-between;gap:3vw}
@@ -35,3 +35,16 @@ body.st .top{position:sticky;top:0;z-index:5;background:linear-gradient(#0b0f17 
 .btn.big{font-size:3.8vh;font-weight:900;min-height:max(11vh,70px);padding:1.6vh 4vh;border-radius:3vh}
 .btn.cancel{background:#1f6feb}.btn.cancel:active{background:#3b82f6}
 .btn.danger{background:#6b2230}.btn.danger:active{background:#8c2b3d}
+
+.btn.all{font-size:3.2vh;font-weight:800;min-height:max(9vh,58px);padding:1.2vh 3vh;background:#1c2433;border-radius:2.4vh;white-space:nowrap}
+.btn.all:disabled{opacity:.35;pointer-events:none}
+.tlist{margin-top:2vh;display:flex;flex-direction:column;gap:1.2vh}
+.trow{display:flex;align-items:center;justify-content:space-between;gap:2vw;background:#0f1522;border-radius:2.2vh;padding:1.4vh 2vh}
+.trow .tn{display:flex;align-items:center;gap:1.8vh;min-width:0}
+.trow .tic{font-size:5.2vh;line-height:1}
+.trow .tn b{font-size:3.4vh;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trow .sw{width:max(16vh,96px);height:max(8.8vh,50px)}
+.trow .sw i{width:max(6.8vh,38px);height:max(6.8vh,38px);margin-top:calc(max(6.8vh,38px) / -2);inset-inline-start:max(.9vh,5px)}
+.trow .sw.on i{inset-inline-start:calc(100% - max(6.8vh,38px) - max(.9vh,5px))}
+.trow.lock .sw{opacity:.45;pointer-events:none}
+.tfix{font-size:2.6vh;font-weight:800;color:#8df0b3;white-space:nowrap;padding:0 1vh}
