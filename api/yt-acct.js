@@ -203,9 +203,10 @@ async function handler(req, res) {
       const st = cookieOf(req);
       if (st && st.rt && !allowedNow(st.email)) {
         await denySession(req, res, st);
-        return send(res, 200, { ok: true, enabled: enabled(), signedIn: false, name: '', cid: '' });
+        // denied: עוגייה ישנה בלי אימייל / אימייל שלא ברשימה — שהדף יסביר במקום לחזור בשקט לכפתור ההתחברות
+        return send(res, 200, { ok: true, enabled: enabled(), signedIn: false, name: '', cid: '', email: '', denied: true });
       }
-      return send(res, 200, { ok: true, enabled: enabled(), signedIn: !!(enabled() && st && st.rt), name: (st && st.name) || '', cid: (st && st.cid) || '' });
+      return send(res, 200, { ok: true, enabled: enabled(), signedIn: !!(enabled() && st && st.rt), name: (st && st.name) || '', cid: (st && st.cid) || '', email: (st && st.rt && st.email) || '' });
     }
     if (!enabled()) return send(res, 503, { ok: false, error: 'disabled' });
 

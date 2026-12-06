@@ -25,7 +25,7 @@
   var items = [], status = 'idle', errMsg = '';   // idle | loading | ok | err
   var queue = [], qi = -1, cur = null;
   var locked = false, belowSince = null;
-  var acc = { enabled: null, signedIn: false, name: '', cid: '' };            // מצב החשבון (מהשרת)
+  var acc = { enabled: null, signedIn: false, name: '', cid: '', email: '', denied: false, at: 0 };            // מצב החשבון (מהשרת)
   var A = { sec: '', items: [], next: '', pid: '', ptitle: '', status: 'idle', err: '', plist: [], more: false };
   var login = { st: 'idle', code: '', url: '', dc: '', interval: 5, until: 0, timer: null, msg: '', errs: 0 };
   var acctDepth = 0, outArm = 0;
@@ -374,18 +374,29 @@
     } catch (x) {}
   }
   function cacheClear() { try { localStorage.removeItem(CKEY); } catch (x) {} }
-  function loadStatus() {
+  // מצב החשבון מהשרת. נקרא בפתיחה, וגם כשהדף חוזר להיות גלוי / מקבל פוקוס / חוזר החיבור — כי ההתחברות
+  // יכולה להתבצע במסך אחר של האפליקציה (טלפון מול מסך הרכב: שני WebView עם אותן עוגיות אבל עם דפים נפרדים).
+  function setAcc(j) {
+    acc.enabled = !!j.enabled; acc.signedIn = !!j.signedIn; acc.name = j.name || ''; acc.cid = j.cid || ''; acc.email = j.email || ''; acc.denied = !!j.denied; acc.at = Date.now();
+    if (acc.denied) cacheClear();
+  }
+  var stBusy = false;
+  function loadStatus(force) {
+    if (stBusy || (!force && Date.now() - acc.at < 3000)) return;
+    stBusy = true;
     api('status', { ms: 8000 }).then(function (j) {
-      if (!j || !j.ok) return;
-      acc.enabled = !!j.enabled; acc.signedIn = !!j.signedIn; acc.name = j.name || ''; acc.cid = j.cid || '';
-      if (view === 'home' || view === 'results') renderMain();
-    }, function () {});
+      stBusy = false;
+      if (!j || !j.ok) { if (acc.enabled === null) setTimeout(function () { loadStatus(true); }, 5000); return; }
+      var was = acc.signedIn + '|' + acc.name + '|' + acc.enabled + '|' + acc.denied;
+      setAcc(j);
+      if ((view === 'home' || view === 'results') && was !== acc.signedIn + '|' + acc.name + '|' + acc.enabled + '|' + acc.denied) renderMain();
+    }, function () { stBusy = false; if (acc.enabled === null) setTimeout(function () { loadStatus(true); }, 5000); });
   }
   function acctBlock() {
     if (acc.enabled === null) return '';
     if (!acc.enabled) return '<div class="soon">🔐 התחברות לחשבון יוטיוב – בקרוב</div>';
-    if (!acc.signedIn) return '<button class="big-acct" type="button" id="acctLogin">🔐 התחברות ליוטיוב — בהזמנה בלבד</button>';
-    return '<div class="sec">החשבון של ' + esc(acc.name || 'יוטיוב') + '</div><div class="chips acct">' +
+    if (!acc.signedIn) return (acc.denied ? '<div class="soon">' + esc(ERR.not_allowed_old) + '</div>' : '') + '<button class="big-acct" type="button" id="acctLogin">🔐 התחברות ליוטיוב — בהזמנה בלבד</button>';
+    return '<div class="sec">✅ מחובר: ' + esc(acc.name || acc.email || 'יוטיוב') + (acc.name && acc.email ? ' <small>(' + esc(acc.email) + ')</small>' : '') + '</div><div class="chips acct">' +
       '<button class="cp" type="button" data-acct="subs">📺 מנויים</button>' +
       '<button class="cp" type="button" data-acct="pls">📋 רשימות השמעה</button>' +
       '<button class="cp" type="button" data-acct="liked">👍 סרטונים שאהבתי</button>' +
@@ -396,7 +407,7 @@
     return '<div class="chips acct tabs">' + tabs.map(function (t) { return '<button class="cp' + (A.sec === t[0] || (t[0] === 'pls' && A.sec === 'pl') ? ' on' : '') + '" type="button" data-acct="' + t[0] + '">' + t[1] + '</button>'; }).join('') +
       '<button class="cp home" type="button" id="acctHome">↩ חזרה</button></div>';
   }
-  var ERR = { signed_out: 'ההתחברות פגה. התחברו מחדש', not_allowed: 'החשבון הזה לא מורשה להתחבר. חיפוש וניגון ממשיכים לעבוד בלי התחברות.', quota: 'הגענו למכסה היומית של יוטיוב. נסו שוב מחר', forbidden: 'אין הרשאה לרשימה הזו', notfound: 'הרשימה לא נמצאה', net: 'אין חיבור לאינטרנט' };
+  var ERR = { signed_out: 'ההתחברות פגה. התחברו מחדש', not_allowed: 'החשבון הזה לא מורשה להתחבר. חיפוש וניגון ממשיכים לעבוד בלי התחברות.', quota: 'הגענו למכסה היומית של יוטיוב. נסו שוב מחר', forbidden: 'אין הרשאה לרשימה הזו', notfound: 'הרשימה לא נמצאה', net: 'אין חיבור לאינטרנט', not_allowed_old: 'ההתחברות הקודמת בוטלה (החשבון לא ברשימת המורשים או שההתחברות ישנה). התחברו מחדש.' };
   function acctHtml() {
     var h = '';
     if (A.sec === 'login') return loginHtml();
@@ -465,7 +476,7 @@
     api('poll', { post: true, body: { device_code: login.dc }, ms: 12000 }).then(function (j) {
       if (login.st !== 'code') return;
       login.errs = 0;
-      if (j.ok && j.state === 'done') { acc.signedIn = true; acc.name = j.name || ''; loadStatusThen(function () { login.st = 'idle'; openSection('subs'); }); return; }
+      if (j.ok && j.state === 'done') { acc.signedIn = true; acc.name = j.name || ''; loadStatusThen(function () { if (!acc.signedIn) { login.st = 'err'; login.msg = 'האישור הצליח אבל ההתחברות לא נשמרה במסך הזה (עוגיות). נסו שוב'; renderMain(); return; } login.st = 'idle'; openSection('subs'); }); return; }
       if (j.ok && j.state === 'pending') { schedulePoll(); return; }
       if (j.ok && j.state === 'slow') { login.interval += 5; schedulePoll(); return; }
       login.st = 'err';
@@ -475,7 +486,7 @@
     }, function () { if (login.st !== 'code') return; if (++login.errs > 6) { login.st = 'err'; login.msg = ERR.net; renderMain(); } else schedulePoll(); });
   }
   function loadStatusThen(cb) {
-    api('status', { ms: 8000 }).then(function (j) { if (j && j.ok) { acc.enabled = !!j.enabled; acc.signedIn = !!j.signedIn; acc.name = j.name || ''; acc.cid = j.cid || ''; } cb(); }, cb);
+    api('status', { ms: 8000 }).then(function (j) { if (j && j.ok) setAcc(j); cb(); }, cb);
   }
   var secSeq = 0;
   function openSection(sec, o) {
@@ -641,15 +652,19 @@
       feed(sim === 'fast' ? 62 : 0, 'sim'); locked = sim === 'fast'; kmh = sim === 'fast' ? 62 : 0; rawKmh = kmh;
       document.body.classList.toggle('locked', locked);
     }
-    renderAll(); paintChip(); applyLock(); loadStatus();
+    renderAll(); paintChip(); applyLock(); loadStatus(true);
     var v = Q.get('v'), q = Q.get('q');
     if (q) { doSearch(q); }
     if (v) { playItem({ id: v, t: Q.get('t') || v, c: Q.get('c') || '', d: '' }); }
   }
   window.addEventListener('pagehide', stopLogin);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) loadStatus(); });
+  window.addEventListener('focus', function () { loadStatus(); });
+  window.addEventListener('pageshow', function () { loadStatus(); });
+  setInterval(function () { if (!document.hidden && !acc.signedIn && (view === 'home' || view === 'results')) loadStatus(); }, 15000);
   window.addEventListener('offline', function () { if (view === 'home' || view === 'results') renderMain(); });
   window.addEventListener('online', function () {
-    loadStatus();
+    loadStatus(true);
     if ((view === 'home' || view === 'results') && !(status === 'err' && netErr && query)) renderMain();
     if (status === 'err' && netErr && query && (view === 'results' || view === 'home')) doSearch(query);
     if (perrNet && cur && !$('perr').classList.contains('hidden')) { perrNet = false; hideErr(); playItem(cur, queue, qi); }
