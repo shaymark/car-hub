@@ -6,7 +6,8 @@
    2.19: smTap(fx,fy,long) / smSwipe(dfx,dfy,fromFx,fromFy) / smKey(k) / smControlSettings(appInfo) / smAudio(cmd).
    fx/fy = שבר (0..1) מתוך המסגרת #fbox; האפליקציה מחשבת את הפסים השחורים, הסיבוב ואת הנקודה בטלפון (MirrorMath).
    גרירה ברכב מגיעה כ-AAInput.steer(dx,dy) (רק הפרשים – אנדרואיד אוטו לא מוסר איפה האצבע) ונשלחת כהחלקה ממרכז התמונה.
-   smState() מחזיר גם ctl (שירות הנגישות פעיל), ctlR/ctlN (תוצאת הפעולה האחרונה), vol/volMax/muted. */
+   smState() מחזיר גם ctl (שירות הנגישות פעיל), ctlR/ctlN (תוצאת הפעולה האחרונה), vol/volMax/muted.
+   מסך מלא: כפתור בפס העליון; הבחירה ב-localStorage (carhub.mirrorFs). */
 (function () {
   'use strict';
   var LOCK_KMH = 30, UNLOCK_KMH = 25, UNLOCK_HOLD_MS = 6000, FRESH_MS = 10000;
@@ -88,7 +89,7 @@
     startedAt = Date.now(); S = { st: 'asking' }; render();
     call('smStart');
   }
-  function stop() { call('smStop'); S = { st: 'idle', why: 'page' }; exitFs(); render(); syncRect(); }
+  function stop() { call('smStop'); S = { st: 'idle', why: 'page' }; exitFs(false, true); render(); syncRect(); }
 
   var MSG = {
     system: ['⏹', 'השיתוף הופסק בטלפון', 'אפשר להתחיל שוב בלחיצה'],
@@ -104,6 +105,8 @@
   }
   function render() {
     document.body.classList.toggle('notlive', !isLive());
+    syncFs();
+    paintFsBtn();
     paintCtl();
     if (!hasBridge()) {
       setMsg('📱', 'צריך את אפליקציית Car Hub 2.14 ומעלה', 'שיקוף המסך עובד רק מתוך האפליקציה במסך הרכב');
@@ -200,7 +203,7 @@
   function syncRect() {
     if (!hasBridge()) return;
     var r = $('fbox').getBoundingClientRect(), tb = document.querySelector('.top');
-    var topB = (tb && !document.body.classList.contains('fs')) ? Math.max(0, tb.getBoundingClientRect().bottom) : 0;
+    var topB = tb && tb.offsetParent !== null ? Math.max(0, tb.getBoundingClientRect().bottom) : 0;
     var ct = Math.max(r.top, topB), cb = Math.min(r.bottom, window.innerHeight);
     var vis = isLive() && !locked && !document.hidden && r.width > 4 && cb > ct;
     var k = [vis, Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height), Math.round(ct), Math.round(cb)].join(',');
@@ -213,35 +216,54 @@
     rectKey = ''; syncPause(); syncRect(); render(); paintStatus();
   }
 
-  // ---------- fullscreen (button only; tap shows ✕; Back exits first) ----------
-  var fs = false, fsChrome = false, fsTO = null, popIgnore = 0, fsPushed = false;
-  function setChrome(on) { fsChrome = on; $('fsExit').classList.toggle('hidden', !(fs && on)); clearTimeout(fsTO); if (fs && on) fsTO = setTimeout(function () { setChrome(false); }, 4000); }
+  // ---------- fullscreen ----------
+  // הכפתור בפס העליון (ליד «בית»). במסך מלא הפס נשאר דק עם בית + יציאה – אי אפשר לשים כפתור מעל התמונה,
+  // כי האפליקציה מציירת TextureView מעל #fbox ומעבירה אליו את הלחיצות. הבחירה נשמרת ב-localStorage.
+  var FS_KEY = 'carhub.mirrorFs';
+  var fs = false, prefFs = false, popIgnore = 0, fsPushed = false;
+  try { prefFs = localStorage.getItem(FS_KEY) === '1'; } catch (e) {}
+  function saveFs(on) { prefFs = !!on; try { localStorage.setItem(FS_KEY, on ? '1' : '0'); } catch (e) {} }
+  function paintFsBtn() {
+    var on = fs || (!isLive() && prefFs);
+    $('fsBtn').textContent = on ? '⛶ יציאה ממסך מלא' : '⛶ מסך מלא';
+    $('fsBtn').classList.toggle('act', on);
+    $('fsBtn').setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
   function enterFs() {
     if (fs || !isLive()) return;
-    fs = true; document.body.classList.add('fs'); $('fsBtn').textContent = '⛶ יציאה ממסך מלא';
+    fs = true; document.body.classList.add('fs'); saveFs(true); paintFsBtn();
     try { history.pushState({ mr: 'fs' }, ''); fsPushed = true; } catch (e) {}
-    setChrome(true); rectKey = ''; setTimeout(syncRect, 30);
+    rectKey = ''; syncRect(); setTimeout(syncRect, 30);
   }
-  function exitFs(fromPop) {
+  function exitFs(fromPop, keepPref) {
     if (!fs) return;
-    fs = false; document.body.classList.remove('fs'); $('fsBtn').textContent = '⛶ מסך מלא'; setChrome(false);
+    fs = false; document.body.classList.remove('fs');
+    if (!keepPref) saveFs(false);
+    paintFsBtn();
     if (fsPushed && !fromPop) { fsPushed = false; popIgnore++; try { history.back(); } catch (e) { popIgnore--; } } else fsPushed = false;
-    rectKey = ''; setTimeout(syncRect, 30);
+    rectKey = ''; syncRect(); setTimeout(syncRect, 30);
+  }
+  function syncFs() {
+    if (isLive() && prefFs && !fs) enterFs();
+    else if (!isLive() && fs) exitFs(false, true);
+  }
+  function toggleFs() {
+    if (fs) { exitFs(); return; }
+    if (isLive()) enterFs();
+    else { saveFs(!prefFs); paintFsBtn(); }
   }
   window.addEventListener('popstate', function () { if (popIgnore > 0) { popIgnore--; return; } if (fs) exitFs(true); });
 
   // ---------- events ----------
   $('homeBtn').addEventListener('click', function () { stop(); location.href = '/'; });
-  $('fsBtn').addEventListener('click', function () { fs ? exitFs() : enterFs(); });
-  $('fsExit').addEventListener('click', function (e) { e.stopPropagation(); exitFs(); });
+  $('fsBtn').addEventListener('click', toggleFs);
   $('stopBtn').addEventListener('click', stop);
   $('fbox').addEventListener('click', function (e) {
     var t = e.target.closest('button');
     if (t && t.id === 'startBtn') { start(); return; }
     if (t && t.id === 'cancelBtn') { stop(); return; }
     // touches on the picture reach the page (pass-through overlay)
-    var sent = tapPicture(e);
-    if (fs) { if (sent) setChrome(true); else setChrome(!fsChrome); }
+    tapPicture(e);
   });
   $('rc').addEventListener('click', function (e) {
     var t = e.target.closest('button'); if (!t) return;
@@ -262,5 +284,5 @@
   render(); paintChip(); applyLock();
   if (hasBridge()) { poll(); setInterval(poll, 400); }
   setInterval(syncRect, 250);
-  window.__mr = { state: function () { return { st: S.st, why: S.why, locked: locked, fs: fs, fsChrome: fsChrome, live: isLive(), status: $('status').textContent, ctl: !!S.ctl, longNext: longNext, rc: !$('rc').classList.contains('hidden'), help: helpOpen }; }, setState: function (j) { S = j; render(); paintStatus(); }, feed: function (v) { lastNative = Date.now(); feed(v); } };
+  window.__mr = { state: function () { return { st: S.st, why: S.why, locked: locked, fs: fs, prefFs: prefFs, live: isLive(), status: $('status').textContent, ctl: !!S.ctl, longNext: longNext, rc: !$('rc').classList.contains('hidden'), help: helpOpen }; }, setState: function (j) { S = j; render(); paintStatus(); }, feed: function (v) { lastNative = Date.now(); feed(v); }, box: function () { var r = $('fbox').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }, frac: function (cx, cy) { var r = $('fbox').getBoundingClientRect(); return { x: (cx - r.left) / r.width, y: (cy - r.top) / r.height }; } };
 })();
