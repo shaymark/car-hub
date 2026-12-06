@@ -91,3 +91,9 @@ footer p{margin:6px 0}
 .contact .sec-intro{max-width:28em;margin-inline:auto}
 .contact .btn{margin-top:6px}
 .contact noscript .meta{margin-top:12px}
+
+.source{text-align:center}
+.source .sec-intro{max-width:28em;margin-inline:auto}
+.source .links{justify-content:center;margin-top:8px}
+.source .chip{min-height:48px;padding:12px 20px;font-size:16px;background:var(--card)}
+.source .chip:hover,.source .chip:focus{background:#163252}
