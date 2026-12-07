@@ -44,7 +44,7 @@ const B = 'http://localhost:' + PORT;
       window.AACar.smTap = function (x, y, l) { window.__taps.push([x, y, l]); return 'ok'; };
     });
     // Isolate this page's pref from earlier tests (same origin / same profile).
-    const ls = Object.assign({ 'carhub.mirrorFs': null, 'carhub.speedLock': null }, (opts && opts.ls) || {});
+    const ls = Object.assign({ 'carhub.mirrorFs': null, 'carhub.speedLock': null, 'carhub.mirrorFit': null }, (opts && opts.ls) || {});
     await p.evaluateOnNewDocument(ls => {
       for (const k of Object.keys(ls)) {
         if (ls[k] == null) localStorage.removeItem(k);
