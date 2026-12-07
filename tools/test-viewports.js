@@ -15,7 +15,7 @@ const srv = http.createServer((q, s) => {
 });
 const B = 'http://localhost:' + PORT;
 const SIZES = [[1280, 720], [960, 540], [800, 480], [640, 720], [1920, 720]];
-const PAGES = ['/', '/youtube/?sim=stop', '/media/?sim=1', '/mirror/?sim=stop', '/settings/', '/weather/?sim=1', '/poi/?sim=1', '/foodmap/', '/money/', '/karaoke/', '/tenkm/', '/recognize/', '/spy/', '/games/2048.html', '/games/memory.html', '/games/sushi/'];
+const PAGES = ['/', '/youtube/?sim=stop', '/media/?sim=1', '/mirror/?sim=stop', '/settings/', '/weather/?sim=1', '/poi/?sim=1', '/foodmap/', '/money/', '/karaoke/', '/tenkm/', '/recognize/', '/spy/', '/games/2048.html', '/games/memory.html', '/games/sushi/', '/yahadut/', '/tehilim/', '/halacha/', '/zmanim/', '/shabbat/', '/limud/', '/brachot/', '/tefila/', '/parsha/'];
 (async () => {
   await new Promise(r => srv.listen(PORT, r));
   const b = await pp.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });

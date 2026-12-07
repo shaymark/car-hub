@@ -51,22 +51,24 @@ const HEB = /[\u0591-\u05C7]/;
   const shot = async (p, name) => { if (SHOT) await p.screenshot({ path: path.join(SHOT, name + '.png') }); };
   const txt = (p, sel) => p.$eval(sel, e => e.textContent);
 
-  console.log('# home: two new tiles');
+  console.log('# folder «יהדות»: the two tiles live there now');
+  { const p = await open('/yahadut/', { ls: { 'carhub.homeTiles': null } });
+    ok('no page errors on folder', p.__e.length === 0, p.__e.join('|'));
+    ok('tefila sub-tile: square tile with icon + label, links /tefila/', await p.evaluate(() => { const a = document.querySelector('[data-sub="tefila"]'); return a && a.classList.contains('tile') && a.getAttribute('href') === '/tefila/' && a.querySelector('.ic').textContent === '🤲' && a.querySelector('b').textContent === 'תפילת הדרך'; }));
+    ok('parsha sub-tile: links /parsha/', await p.evaluate(() => { const a = document.querySelector('[data-sub="parsha"]'); return a && a.getAttribute('href') === '/parsha/' && a.querySelector('.ic').textContent === '📖' && a.querySelector('b').textContent === 'פרשת השבוע'; }));
+    ok('sub-tiles are square', await p.evaluate(() => ['tefila', 'parsha'].map(id => { const r = document.querySelector('[data-sub="' + id + '"]').getBoundingClientRect(); return Math.abs(r.width - r.height) < 2; }).every(Boolean)));
+    ok('parsha sub-tile subtitle shows the parsha computed offline', await p.evaluate(() => { const s = document.getElementById('psSub').textContent; return s && s !== 'תקציר והקראה' && /[\u05d0-\u05ea]/.test(s); }), await txt(p, '#psSub'));
+    await p.close(); }
   { const p = await open('/', { ls: { 'carhub.homeTiles': null } });
-    ok('no page errors on home', p.__e.length === 0, p.__e.join('|'));
-    ok('tefila tile: square tile with icon + label, links /tefila/', await p.evaluate(() => { const a = document.querySelector('[data-tile="tefila"]'); return a && a.classList.contains('tile') && a.getAttribute('href') === '/tefila/' && a.querySelector('.ic').textContent === '🤲' && a.querySelector('b').textContent === 'תפילת הדרך'; }));
-    ok('parsha tile: links /parsha/', await p.evaluate(() => { const a = document.querySelector('[data-tile="parsha"]'); return a && a.getAttribute('href') === '/parsha/' && a.querySelector('.ic').textContent === '📖' && a.querySelector('b').textContent === 'פרשת השבוע'; }));
-    ok('both tiles are square like the others', await p.evaluate(() => ['tefila', 'parsha', 'poi'].map(id => { const r = document.querySelector('[data-tile="' + id + '"]').getBoundingClientRect(); return Math.abs(r.width - r.height) < 2; }).every(Boolean)));
-    ok('parsha tile subtitle shows the parsha computed offline', await p.evaluate(() => { const s = document.getElementById('psSub').textContent; return s && s !== 'תקציר והקראה' && /[\u05d0-\u05ea]/.test(s); }), await txt(p, '#psSub'));
-    ok('18 tiles in the grid', await p.evaluate(() => document.querySelectorAll('a.tile').length) === 18);
-    await shot(p, 'home-v2.24');
+    ok('home: no tefila/parsha tiles any more, one judaism folder tile -> /yahadut/', await p.evaluate(() => !document.querySelector('[data-tile="tefila"]') && !document.querySelector('[data-tile="parsha"]') && document.querySelector('[data-tile="judaism"]').getAttribute('href') === '/yahadut/'));
+    ok('18 -> 17 tiles in the grid', await p.evaluate(() => document.querySelectorAll('a.tile').length) === 17);
+    await shot(p, 'home-v2.25');
     await p.close(); }
   { const p = await open('/settings/', { ls: { 'carhub.homeTiles': null } });
-    ok('settings list has rows for both new tiles', await p.evaluate(() => !!document.querySelector('.trow[data-tile="tefila"] .sw') && !!document.querySelector('.trow[data-tile="parsha"] .sw')));
-    await p.evaluate(() => CarHubHomeTiles.setHidden('tefila', true));
-    ok('hiding תפילת הדרך is stored', await p.evaluate(() => CarHubHomeTiles.hidden().join() === 'tefila'));
+    ok('settings list has a row for the folder, none for the old two', await p.evaluate(() => !!document.querySelector('.trow[data-tile="judaism"] .sw') && !document.querySelector('.trow[data-tile="tefila"]') && !document.querySelector('.trow[data-tile="parsha"]')));
+    await p.evaluate(() => CarHubHomeTiles.setHidden('judaism', true));
     const h = await open('/', {});
-    ok('hidden tile disappears on home, parsha stays', await h.evaluate(() => { const v = id => getComputedStyle(document.querySelector('[data-tile="' + id + '"]')).display !== 'none'; return !v('tefila') && v('parsha'); }));
+    ok('hiding יהדות hides the folder tile on home', await h.evaluate(() => getComputedStyle(document.querySelector('[data-tile="judaism"]')).display === 'none'));
     await h.evaluate(() => CarHubHomeTiles.showAll());
     await h.close(); await p.close(); }
 
