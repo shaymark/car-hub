@@ -21,9 +21,10 @@ function decode(body) { try { return JSON.parse(decodeURIComponent(String(body).
 (async () => {
   await new Promise(r => srv.listen(PORT, r));
   const b = await pp.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox'] });
-  async function open(cfg) {
+  async function open(cfg, ab) {
+    ab = ab || {};
     const c = await b.createBrowserContext(); const p = await c.newPage(); await p.setViewport({ width: 1280, height: 720 });
-    const st = { mp: [], urls: [], apk: 0, other: [] };
+    const st = { mp: [], urls: [], apk: 0, other: [], abacus: [], count: ab.count == null ? 1234 : ab.count };
     p.__e = []; p.on('pageerror', e => p.__e.push(String(e)));
     await p.setRequestInterception(true);
     p.on('request', async r => {
@@ -35,6 +36,14 @@ function decode(body) { try { return JSON.parse(decodeURIComponent(String(body).
         if (r.hasPostData && r.hasPostData() && pd === undefined) { try { pd = await r.fetchPostData(); } catch (e) {} }
         st.mp.push(...decode(pd || ''));
         return r.respond({ status: 200, contentType: 'text/plain', body: '1', headers: { 'Access-Control-Allow-Origin': '*' } });
+      }
+      if (u.startsWith('https://abacus.jasoncameron.dev/')) {
+        const kind = u.includes('/hit/') ? 'hit' : 'get'; st.abacus.push(kind + ' ' + r.method());
+        if (ab.fail) return r.abort();
+        if (ab.hang) return;   // never responds → client timeout
+        if (ab.junk) return r.respond({ status: 200, contentType: 'text/html', body: '<html>oops</html>', headers: { 'Access-Control-Allow-Origin': '*' } });
+        if (kind === 'hit') st.count++;
+        return r.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ value: st.count }), headers: { 'Access-Control-Allow-Origin': '*' } });
       }
       if (u.startsWith(BASE)) { if (/\.apk(\?|$)/.test(u)) st.apk++; return r.continue(); }
       st.other.push(u); r.abort();
@@ -80,8 +89,45 @@ function decode(body) { try { return JSON.parse(decodeURIComponent(String(body).
 
   console.log('3. privacy page');
   { const s = await open();
+    await s.p.goto(BASE + '/privacy/', { waitUntil: 'load' });
     const txt = await s.p.evaluate(() => document.body.innerText);
     ok('Hebrew + English download-count sentence', /ספירת הורדות/.test(txt) && /apk_download/.test(txt) && /Download count/.test(txt));
+    await s.close(); }
+
+  console.log('4. public counter (Abacus, mocked)');
+  const vis = p => p.evaluate(() => { const e = document.getElementById('dlCount'); return { hidden: !e || e.hidden, text: e ? e.textContent : null }; });
+  { const s = await open();   // repo config: MP token empty
+    const v = await vis(s.p);
+    ok('load: counter shown with he-IL number, even with empty MP token', !v.hidden && v.text === '⬇ 1,234 הורדות', JSON.stringify(v));
+    ok('one GET /get on load', s.abacus.filter(x => x.startsWith('get')).length === 1 && s.abacus.every(x => x.endsWith('GET')), s.abacus.join(','));
+    if (process.env.SHOT) { await s.p.screenshot({ path: process.env.SHOT + '/download-counter-1280x720.png' }); await s.p.setViewport({ width: 390, height: 844 }); await sleep(300); await s.p.screenshot({ path: process.env.SHOT + '/download-counter-390x844.png' }); await s.p.setViewport({ width: 1280, height: 720 }); }
+    await clickDl(s.p, 'a.btn[href="/download/CarHub.apk"]');
+    const v2 = await vis(s.p);
+    ok('APK click: one /hit, counter updates to 1,235', s.abacus.filter(x => x.startsWith('hit')).length === 1 && v2.text === '⬇ 1,235 הורדות', s.abacus.join(',') + ' ' + v2.text);
+    ok('empty MP token: no Mixpanel request on the same click', s.urls.length === 0);
+    await s.p.evaluate(() => { const a = document.querySelector('a[href="/privacy"]'); if (a) { a.addEventListener('click', e => e.preventDefault()); a.click(); } }); await sleep(500);
+    ok('non-APK link: no /hit', s.abacus.filter(x => x.startsWith('hit')).length === 1);
+    await s.p.evaluate(() => { const a = document.querySelector('a.top-dl'); a.addEventListener('click', e => e.preventDefault()); const ev = new MouseEvent('click', { bubbles: true, cancelable: true }); a.dispatchEvent(ev); a.dispatchEvent(ev); });
+    await sleep(800);
+    ok('same click event dispatched twice → one increment', s.abacus.filter(x => x.startsWith('hit')).length === 2, s.abacus.join(','));
+    ok('no page errors', !s.p.__e.length, s.p.__e.join('|'));
+    await s.close(); }
+  { const s = await open(undefined, { count: 1 });
+    ok('singular: «⬇ 1 הורדה»', (await vis(s.p)).text === '⬇ 1 הורדה', (await vis(s.p)).text);
+    await s.close(); }
+  for (const [name, ab] of [['network failure', { fail: true }], ['junk response', { junk: true }], ['timeout (~3 s)', { hang: true }]]) {
+    const s = await open(undefined, ab);
+    await sleep(ab.hang ? 3500 : 800);
+    const v = await vis(s.p);
+    ok(name + ': counter hidden', v.hidden && !v.text, JSON.stringify(v));
+    ok(name + ': no page errors', !s.p.__e.length, s.p.__e.join('|'));
+    await s.close(); }
+
+  console.log('5. privacy mentions Abacus');
+  { const s = await open();
+    await s.p.goto(BASE + '/privacy/', { waitUntil: 'load' });
+    const t = await s.p.evaluate(() => document.body.innerText);
+    ok('Hebrew + English Abacus clause', /Abacus/.test(t) && /שומר רק מספר כולל אחד/.test(t) && /stores only one total number/.test(t));
     await s.close(); }
 
   await b.close(); srv.close();

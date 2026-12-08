@@ -97,3 +97,8 @@ footer p{margin:6px 0}
 .source .links{justify-content:center;margin-top:8px}
 .source .chip{min-height:48px;padding:12px 20px;font-size:16px;background:var(--card)}
 .source .chip:hover,.source .chip:focus{background:#163252}
+
+/* public download counter (small, muted, under the hero download button) */
+.dl-count{font-size:13px;opacity:.85;white-space:nowrap}
+.dl-count::before{content:" · "}
+.dl-count[hidden]{display:none}
