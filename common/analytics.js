@@ -1,20 +1,25 @@
-/* Car Hub – anonymous usage analytics (Mixpanel + optional GA4).
+/* Car Hub – anonymous usage analytics (Mixpanel only).
  *
  * Rules:
- *  - OFF unless a token/id is configured (analytics-config.js) AND the user agreed (first-run notice or settings).
+ *  - OFF unless a token is configured (analytics-config.js) AND the user agreed (first-run notice or settings).
  *    Before the choice nothing is sent (opt-in).
  *  - The only identifier is a random install UUID (native AACar.anId() in the app, localStorage on the web).
  *  - Allow-listed events and keys only; values must be short tokens (ids / paths / numbers). No emails, names,
  *    coordinates, addresses, searched text, phone numbers, query strings or element text are ever sent.
- *  - Mixpanel is called with ip=0 (no IP geolocation). GA4: gtag with ads/signals personalisation disabled.
+ *  - Mixpanel is called with ip=0 (no IP geolocation), against the EU host (MP_HOST).
+ *  - The first-run notice is shown on whichever surface is opened first: on the phone (and in a plain browser) right
+ *    away; on the car screen only while the car is parked (same thresholds as the speed lock: driving above 30 km/h,
+ *    parked again at <= 25 km/h, or 25-30 km/h held 6 s). While driving it waits, and starts driving also closes it.
+ *    The choice is stored natively in the app, so it is shared by the car and phone screens and asked only once.
+ *    Until the user decides, nothing is sent from any surface (opt-in).
  *  - Never throws, never blocks: everything is wrapped and asynchronous; offline events are queued and retried.
- * In the Android app, Mixpanel events go through the native queue (AACar.anTrack); GA4 (if configured) runs here.
+ * In the Android app, events go through the native queue (AACar.anTrack).
  */
 (function () {
   "use strict";
   if (window.CarHubAnalytics) return;
   var CFG = window.CARHUB_ANALYTICS_CONFIG || {};
-  var MP = String(CFG.MP_TOKEN || ""), GA = String(CFG.GA_ID || ""), HOST = String(CFG.MP_HOST || "https://api.mixpanel.com");
+  var MP = String(CFG.MP_TOKEN || ""), HOST = String(CFG.MP_HOST || "https://api-eu.mixpanel.com");
   var EVENTS = { session_start: 1, session_end: 1, page_view: 1, page_time: 1, tile_click: 1, button_click: 1, consent_on: 1 };
   var REQ = { tile_click: "tile", button_click: "button", page_time: "duration_s", session_end: "duration_s" };
   var KEYS = { page: 1, tile: 1, button: 1, surface: 1, duration_s: 1, web_version: 1, from: 1 };
@@ -23,7 +28,7 @@
   var B = window.AACar || null;
   function has(fn) { try { return !!(B && typeof B[fn] === "function"); } catch (e) { return false; } }
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} return null; }
-  var configured = !!(MP || GA);
+  var configured = !!MP;
   var surface = "web";
   if (B) { surface = "app"; try { if (typeof B.anSurface === "function") surface = String(B.anSurface()) === "phone" ? "phone" : "car"; } catch (e) {} }
 
@@ -63,24 +68,6 @@
   }
   function active() { return configured && consent() === "1"; }
 
-  // ---------- GA4 (gtag) – loaded only with an id + consent ----------
-  var gaLoaded = false;
-  function loadGa() {
-    if (gaLoaded || !GA || !active() || !/^G-[A-Z0-9]{4,15}$/.test(GA)) return;
-    gaLoaded = true;
-    try {
-      window.dataLayer = window.dataLayer || [];
-      window.gtag = window.gtag || function () { window.dataLayer.push(arguments); };
-      window.gtag("js", new Date());
-      window.gtag("config", GA, {
-        client_id: installId(), send_page_view: false, allow_google_signals: false, allow_ad_personalization_signals: false,
-        page_location: location.origin + page(), page_title: "Car Hub"
-      });
-      var s = document.createElement("script"); s.async = true; s.src = "https://www.googletagmanager.com/gtag/js?id=" + encodeURIComponent(GA);
-      (document.head || document.documentElement).appendChild(s);
-    } catch (e) {}
-  }
-
   // ---------- Mixpanel (web queue; in the app → native queue) ----------
   function readQ() { try { return JSON.parse(ls(K_Q) || "[]") || []; } catch (e) { return []; } }
   function writeQ(q) { if (q.length > MAXQ) q = q.slice(q.length - MAXQ); ls(K_Q, JSON.stringify(q)); }
@@ -115,7 +102,6 @@
       if (!p.surface) p.surface = surface;
       if (window.CARHUB_WEB_VERSION) p.web_version = String(window.CARHUB_WEB_VERSION);
       p = sanitize(p);
-      if (GA && gaLoaded && window.gtag) { try { window.gtag("event", event, p); } catch (e) {} }
       if (!MP) return true;
       if (has("anTrack")) { try { B.anTrack(event, JSON.stringify(p)); } catch (e) {} return true; }
       var id = installId(), props2 = { token: MP, distinct_id: id, $device_id: id, time: Date.now(), $insert_id: uuid().replace(/-/g, "").slice(0, 16), mp_lib: "carhub-web" };
@@ -132,7 +118,7 @@
       if (has("anSetConsent")) B.anSetConsent(!!on);
       if (!on) { ls(K_Q, null); return; }
       if (has("anConfig")) B.anConfig(MP);
-      loadGa();
+      if (has("anHost")) B.anHost(HOST);
       track("consent_on", {});
       startPage();
     } catch (e) {}
@@ -174,9 +160,56 @@
     } catch (e) {}
   }
 
+
+  // ---------- parked / driving (car screen only), same thresholds as the speed lock (youtube.js) ----------
+  var LOCK_KMH = 30, UNLOCK_KMH = 25, UNLOCK_HOLD_MS = 6000;
+  // state: "unknown" (no reading yet / lost for > 10 s) → treated as driving (no notice), "parked", "driving"
+  var motion = "unknown", belowSince = null, prevFix = null, lastFixAt = 0, parkedTimer = 0;
+  var FRESH_MS = 10000;
+  function inCar() { return surface === "car" || surface === "app"; }   // app bridge without anSurface: assume car (safe)
+  function parked() {
+    if (motion === "parked" && Date.now() - lastFixAt > FRESH_MS) motion = "unknown";   // GPS lost: don't assume parked
+    return motion === "parked";
+  }
+  function onFix(f) {
+    try {
+      if (!f || f.stale) return;
+      var now = Date.now(), v = null;
+      if (f.speed != null && isFinite(+f.speed) && +f.speed >= 0) v = +f.speed * 3.6;
+      else if (prevFix && isFinite(+f.lat) && isFinite(+f.lon) && (+f.acc || 0) < 60) {
+        var dt = (now - prevFix.t) / 1000;
+        if (dt >= 0.8 && dt < 15) {   // haversine km -> km/h
+          var R = 6371, dLa = (+f.lat - prevFix.lat) * Math.PI / 180, dLo = (+f.lon - prevFix.lon) * Math.PI / 180;
+          var a = Math.sin(dLa / 2) * Math.sin(dLa / 2) + Math.cos(prevFix.lat * Math.PI / 180) * Math.cos(+f.lat * Math.PI / 180) * Math.sin(dLo / 2) * Math.sin(dLo / 2);
+          v = 2 * R * Math.asin(Math.sqrt(a)) / dt * 3600;
+        }
+      }
+      if (isFinite(+f.lat) && isFinite(+f.lon)) prevFix = { lat: +f.lat, lon: +f.lon, t: now };
+      if (v == null) return;
+      lastFixAt = now;
+      if (v > LOCK_KMH) { motion = "driving"; belowSince = null; }
+      else if (motion === "unknown") { motion = v <= UNLOCK_KMH ? "parked" : "driving"; belowSince = null; }
+      else if (motion === "driving") {
+        if (v <= UNLOCK_KMH) { motion = "parked"; belowSince = null; }
+        else { if (belowSince == null) belowSince = now; if (now - belowSince >= UNLOCK_HOLD_MS) { motion = "parked"; belowSince = null; } }
+      }
+      syncNotice();
+    } catch (e) {}
+  }
+  /** Show / hide the car notice according to parked state and the shared choice (made here or on the other screen). */
+  function syncNotice() {
+    try {
+      var shown = document.getElementById("anNotice");
+      if (consent()) { if (shown) shown.remove(); return; }   // chosen on either surface: never again
+      if (shown && inCar() && !parked()) { shown.remove(); return; }   // started driving (or GPS lost): defer
+      if (!shown) notice();
+    } catch (e) {}
+  }
+
   // ---------- first-run notice ----------
   function notice() {
     if (!configured || consent() || document.getElementById("anNotice")) return;
+    if (inCar() && !parked()) return;                    // car while driving / unknown: defer until parked
     if (page() !== "/" && page() !== "/index.html" && page() !== "/settings/") return;
     var d = document.createElement("div");
     d.id = "anNotice"; d.setAttribute("role", "dialog"); d.setAttribute("dir", "rtl"); d.setAttribute("aria-label", "סטטיסטיקות שימוש");
@@ -185,7 +218,7 @@
       '<div style="font-size:22px;font-weight:700;margin-bottom:8px">📊 עזרה לשיפור Car Hub</div>' +
       '<div style="font-size:16px;opacity:.92">אפשר לשלוח לנו <b>סטטיסטיקות שימוש אנונימיות</b>: אילו מסכים וכפתורים נפתחו, כמה זמן נמשך השימוש, גרסת האפליקציה וסוג הגלישה (רכב/טלפון). ' +
       'המידע משויך רק למזהה אקראי של ההתקנה — <b>בלי</b> שם, אימייל, מיקום, יעדי ניווט, חיפושים או מספר טלפון. ' +
-      'המידע נשמר אצל <bdi>Mixpanel</bdi>' + (GA ? ' ואצל <bdi>Google Analytics</bdi>' : '') + '. אפשר לשנות בכל רגע בהגדרות. <a href="/privacy/#analytics" style="color:#8ab4ff">מדיניות הפרטיות</a></div>' +
+      'המידע נשמר אצל <bdi>Mixpanel</bdi>, בשרתים באירופה. אפשר לשנות בכל רגע בהגדרות. <a href="/privacy/#analytics" style="color:#8ab4ff">מדיניות הפרטיות</a></div>' +
       '<div style="display:flex;gap:12px;margin-top:18px">' +
       '<button id="anYes" style="flex:1;font-size:18px;padding:12px;border:0;border-radius:12px;background:#2f7cf6;color:#fff;font-weight:700">אישור</button>' +
       '<button id="anNo" style="flex:1;font-size:18px;padding:12px;border:0;border-radius:12px;background:#3a4152;color:#fff">לא, תודה</button></div></div>';
@@ -201,12 +234,16 @@
 
   try {
     if (!configured) return;   // nothing at all without a token / id
-    if (has("anConfig") && consent() === "1") { try { B.anConfig(MP); } catch (e) {} }
-    loadGa();
+    if (has("anConfig") && consent() === "1") { try { B.anConfig(MP); if (has("anHost")) B.anHost(HOST); } catch (e) {} }
     document.addEventListener("click", onClick, true);
     window.addEventListener("pagehide", endPage);
     document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") endPage(); else if (started) { pageStart = Date.now(); flush(); } });
     window.addEventListener("online", function () { flush(); });
+    if (inCar()) {
+      window.addEventListener("carlocation", function (e) { onFix(e && e.detail); });
+      if (window.__carLocation) onFix(window.__carLocation);
+      parkedTimer = setInterval(syncNotice, 1000);   // shared choice / parked state, also without new fixes
+    }
     var go = function () { startPage(); notice(); flush(); };
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go); else go();
   } catch (e) {}
