@@ -74,6 +74,11 @@ Pages that need the internet (YouTube, weather, song recognition, City Pulse) sh
 
 The Android app is called **Car Hub** (the City Pulse tile was removed). Icons: `/icon.svg`, `/icon-192.png`, `/icon-512.png`, `/apple-touch-icon.png`, `/favicon.ico`, and `/manifest.webmanifest`.
 
+## Icon-only fullscreen exit (v2.26)
+- YouTube captions toggle: «CC כתוביות» button (`#ccBtn`) in `.ctl2` next to «⛶ מסך מלא» (same auto-hide bar in fullscreen). Stored choice in localStorage `carhub.ytCaptions` ('1' = on, '0' = off); with no stored choice nothing is touched (YouTube's own behaviour) and the first press turns captions off. OFF → `setOption('captions','track',{})` + `unloadModule('captions')` (and legacy `cc`); ON → `loadModule` and the Hebrew track (`iw`/`he`, manual preferred over ASR) when listed. Re-applied on ready, on playing/buffering, on `onApiChange` and on the next video (+400/1200/3000 ms). Test: `tools/test-yt-captions.js` (mocked IFrame API).
+
+- The car action-strip «יציאה» button shown in true fullscreen is now icon-only (no title), so it is smaller. Exit is still possible via that button, a corner double-tap, or the car Back button. JVM guard: `StripIconRulesTest.fullscreenExitIsIconOnly`.
+
 ## «יהדות» folder (v2.25)
 Home has one tile «🕍 יהדות» (`carhub.homeTiles` id `judaism`) → /yahadut/, a grid of 8 square sub-tiles. «תפילת הדרך» and «פרשת השבוע» moved into it. Settings migration is in `common/hometiles.js` (`migrate()`, once at load): unknown ids are dropped; if both old ids `tefila`+`parsha` were hidden, `judaism` becomes hidden; hiding `judaism` hides the folder. The drive-start prayer trigger (`carhub.tefilaAuto`) is unchanged.
 - **/tehilim/ תהילים**: today's chapters by the **monthly cycle** (default, 30 days; 119 split in two; on a 29-day month day 29 reads 140-150) or **weekly cycle** (toggle, `carhub.tehilim.mode`), and «פרק לדרך» (121, also 91). Text: Sefaria "Tanach with Nikkud" (public domain), embedded in `tehilim/data.js` (offline). Prev/next, 150-chapter picker, read-aloud (all of today's chapters in a chain).
