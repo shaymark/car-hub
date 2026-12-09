@@ -96,17 +96,18 @@ window.AACar = {
   { const p = await open('/mirror/?sim=stop', { native: Object.assign({}, live, { landPerm: false }) });
     await p.evaluate(() => { window.__calls = []; });
     await p.evaluate(() => document.getElementById('landBtn').click()); await sleep(300);
-    const c = await calls(p);
     const st = await p.$eval('#status', e => e.textContent);
-    ok('asks to allow «שינוי הגדרות מערכת» and opens it on the phone', /שינוי הגדרות מערכת/.test(st) && c.includes('rotSettings'), st + ' | ' + c.join('|'));
+    await sleep(17000);   // polls keep running: the permission page must not be reopened (once per toggle)
+    const c = await calls(p);
+    ok('asks to allow «הצגה מעל אפליקציות אחרות» and opens it on the phone', /הצגה מעל אפליקציות אחרות/.test(st) && c.filter(x => x === 'rotSettings').length === 1, st + ' | ' + c.join('|'));
     await p.close(); }
 
   console.log('# mirror: 2.28 car-side rotation fallback');
   { const p = await open('/mirror/?sim=stop', { native: Object.assign({}, live, { landView: false, landRes: '' }) });
     await p.evaluate(() => document.getElementById('landBtn').click()); await sleep(300);
-    await p.evaluate(() => { window.__native.land = true; window.__native.landView = true; window.__native.landRes = 'ok'; }); await sleep(1200);
+    await p.evaluate(() => { window.__native.land = true; window.__native.landView = true; window.__native.landRes = 'overlay'; }); await sleep(1200);
     let st = await p.$eval('#status', e => e.textContent);
-    ok('phone stayed portrait → explains the car rotated the picture', /התמונה ברכב סובבה לרוחב/.test(st) && /נשאר אנכי/.test(st), st);
+    ok('phone stayed portrait → explains the car rotated the picture', /התמונה ברכב סובבה לרוחב/.test(st) && /עדיין אנכי/.test(st), st);
     await p.evaluate(() => { window.__native.landView = false; }); await sleep(3000);
     st = await p.$eval('#status', e => e.textContent);
     ok('phone did rotate → no fallback notice', !/סובבה לרוחב/.test(st), st);
