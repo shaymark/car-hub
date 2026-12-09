@@ -101,6 +101,18 @@ window.AACar = {
     ok('asks to allow «שינוי הגדרות מערכת» and opens it on the phone', /שינוי הגדרות מערכת/.test(st) && c.includes('rotSettings'), st + ' | ' + c.join('|'));
     await p.close(); }
 
+  console.log('# mirror: 2.28 car-side rotation fallback');
+  { const p = await open('/mirror/?sim=stop', { native: Object.assign({}, live, { landView: false, landRes: '' }) });
+    await p.evaluate(() => document.getElementById('landBtn').click()); await sleep(300);
+    await p.evaluate(() => { window.__native.land = true; window.__native.landView = true; window.__native.landRes = 'ok'; }); await sleep(1200);
+    let st = await p.$eval('#status', e => e.textContent);
+    ok('phone stayed portrait → explains the car rotated the picture', /התמונה ברכב סובבה לרוחב/.test(st) && /נשאר אנכי/.test(st), st);
+    await p.evaluate(() => { window.__native.landView = false; }); await sleep(3000);
+    st = await p.$eval('#status', e => e.textContent);
+    ok('phone did rotate → no fallback notice', !/סובבה לרוחב/.test(st), st);
+    ok('no page errors', p.__e.length === 0, p.__e.join('|'));
+    await p.close(); }
+
   console.log('# settings: «🔊 קול הקראה»');
   { const tts = { ready: true, hebrew: true, engine: 'com.google.android.tts', engineLabel: 'Speech Services by Google',
       engines: [{ name: 'com.google.android.tts', label: 'Speech Services by Google' }, { name: 'com.samsung.SMT', label: 'Samsung TTS' }],
