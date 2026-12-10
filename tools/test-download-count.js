@@ -65,7 +65,7 @@ function decode(body) { try { return JSON.parse(decodeURIComponent(String(body).
   { const s = await open(CFG('testtoken123'));
     await clickDl(s.p, 'a.top-dl');
     await clickDl(s.p, 'a.chip');
-    await clickDl(s.p, 'a[href="/download/CarHub-v2.29.apk"]');
+    await clickDl(s.p, 'a[href="/download/CarHub-v2.30.apk"]');
     const ev = s.mp.filter(e => e.event === 'apk_download');
     ok('3 APK-link clicks → 3 apk_download events', ev.length === 3, JSON.stringify(s.mp.map(e => e.event)));
     ok('EU host with ip=0', s.urls.every(u => u.startsWith('https://api-eu.mixpanel.com/track?ip=0')), s.urls.join(' '));
