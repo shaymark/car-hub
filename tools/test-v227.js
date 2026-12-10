@@ -1,4 +1,4 @@
-// 2.27: mirror «סנכרון קול» slider, «🔄 אופקי» toggle, volume controls removed; settings «🔊 קול הקראה».
+// 2.27: mirror «סנכרון קול» slider, volume controls removed; settings «🔊 קול הקראה».
 // usage: node tools/test-v227.js   (puppeteer-core + /usr/bin/google-chrome; SHOT=<dir>)
 const pp = require(process.env.PP || '/workspace/media-tile-work/pp/node_modules/puppeteer-core');
 const http = require('http'), fs = require('fs'), path = require('path');
@@ -23,11 +23,11 @@ window.AACar = {
   smFill: function (b) { window.__calls.push('fill:' + b); }, smFullscreen: function () { return true; },
   smAudio: function (c) { window.__calls.push('audio:' + c); },
   smAvDelay: function (ms) { window.__calls.push('av:' + ms); window.__native.av = ms; },
-  smLandscape: function (b) { window.__calls.push('land:' + b); },
-  smRotationSettings: function () { window.__calls.push('rotSettings'); },
   ttsVoices: function () { return JSON.stringify(window.__tts); },
   ttsSetVoice: function (n) { window.__calls.push('voice:' + n); },
   ttsSetRate: function (r) { window.__calls.push('rate:' + r); },
+  ttsOpenSettings: function () { window.__calls.push('openSettings'); },
+  ttsInstallData: function () { window.__calls.push('installData'); },
   speak: function (t, id) { window.__calls.push('speak:' + t); }, stop: function () {}
 };`;
 (async () => {
@@ -45,7 +45,7 @@ window.AACar = {
     await sleep(900); return p;
   }
   const calls = p => p.evaluate(() => window.__calls.slice());
-  const live = { st: 'live', w: 1080, h: 2340, frames: 30, ctl: true, inCar: true, hidden: false, av: 0, land: false, landPerm: true };
+  const live = { st: 'live', w: 1080, h: 2340, frames: 30, ctl: true, inCar: true, hidden: false, av: 0 };
 
   console.log('# mirror: volume controls removed');
   { const p = await open('/mirror/?sim=stop', { native: live });
@@ -83,46 +83,21 @@ window.AACar = {
     await sleep(5000);
     ok('fullscreen: panel fades with the fabs after ~4 s', await p.evaluate(() => !document.getElementById('avPanel').classList.contains('fab-show')));
 
-    console.log('# mirror: «🔄 אופקי»');
-    const lb = await p.$eval('#landBtn', e => e.textContent.trim());
-    ok('toggle in the top bar', /אופקי/.test(lb), lb);
-    await p.evaluate(() => { window.__calls = []; });
-    await p.evaluate(() => document.getElementById('landBtn').click());
-    ok('toggle on → smLandscape(true), stored', (await calls(p)).includes('land:true') && (await p.evaluate(() => localStorage.getItem('carhub.mirrorLandscape'))) === '1', (await calls(p)).join('|'));
-    ok('label flips to «אנכי»', /אנכי/.test(await p.$eval('#landBtn', e => e.textContent)));
-    await p.close(); }
-
-  console.log('# mirror: no WRITE_SETTINGS permission');
-  { const p = await open('/mirror/?sim=stop', { native: Object.assign({}, live, { landPerm: false }) });
-    await p.evaluate(() => { window.__calls = []; });
-    await p.evaluate(() => document.getElementById('landBtn').click()); await sleep(300);
-    const st = await p.$eval('#status', e => e.textContent);
-    await sleep(17000);   // polls keep running: the permission page must not be reopened (once per toggle)
-    const c = await calls(p);
-    ok('asks to allow «הצגה מעל אפליקציות אחרות» and opens it on the phone', /הצגה מעל אפליקציות אחרות/.test(st) && c.filter(x => x === 'rotSettings').length === 1, st + ' | ' + c.join('|'));
-    await p.close(); }
-
-  console.log('# mirror: 2.28 car-side rotation fallback');
-  { const p = await open('/mirror/?sim=stop', { native: Object.assign({}, live, { landView: false, landRes: '' }) });
-    await p.evaluate(() => document.getElementById('landBtn').click()); await sleep(300);
-    await p.evaluate(() => { window.__native.land = true; window.__native.landView = true; window.__native.landRes = 'overlay'; }); await sleep(1200);
-    let st = await p.$eval('#status', e => e.textContent);
-    ok('phone stayed portrait → explains the car rotated the picture', /התמונה ברכב סובבה לרוחב/.test(st) && /עדיין אנכי/.test(st), st);
-    await p.evaluate(() => { window.__native.landView = false; }); await sleep(3000);
-    st = await p.$eval('#status', e => e.textContent);
-    ok('phone did rotate → no fallback notice', !/סובבה לרוחב/.test(st), st);
-    ok('no page errors', p.__e.length === 0, p.__e.join('|'));
+    console.log('# mirror: 2.29 – the «🔄 אופקי» button is gone');
+    ok('no #landBtn / #landFab, no «אופקי» button', !(await p.$('#landBtn')) && !(await p.$('#landFab')) && !(await p.evaluate(() => /🔄/.test(document.body.innerText))));
+    ok('page never calls the removed bridge methods', !(await calls(p)).some(x => /^land:|rotSettings/.test(x)), (await calls(p)).join('|'));
     await p.close(); }
 
   console.log('# settings: «🔊 קול הקראה»');
-  { const tts = { ready: true, hebrew: true, engine: 'com.google.android.tts', engineLabel: 'Speech Services by Google',
+  { const tts = { ready: true, hebrew: true, engine: 'com.google.android.tts', engineLabel: 'Speech Services by Google', google: true, googleInstalled: true, hq: true, auto: 'he-il-x-hec-local',
       engines: [{ name: 'com.google.android.tts', label: 'Speech Services by Google' }, { name: 'com.samsung.SMT', label: 'Samsung TTS' }],
       voices: [{ name: 'he-il-x-hec-local', lang: 'he', quality: 400, network: false, installed: true }, { name: 'he-il-x-hed-network', lang: 'he', quality: 400, network: true, installed: true }], voice: '', rate: 1 };
     const p = await open('/settings/', { native: live, tts });
     ok('no page errors', p.__e.length === 0, p.__e.join('|'));
+    ok('Google engine + good voice → no hint, engine shown ✓', (await p.$eval('#tvHint', e => e.classList.contains('hidden'))) && /Speech Services by Google ✓/.test(await p.$eval('#tvEngine', e => e.textContent)), await p.$eval('#tvEngine', e => e.textContent));
     ok('section title', /קול הקראה/.test(await p.$eval('#tvCard .ct b', e => e.textContent)));
     const opts = await p.$$eval('#tvList .vopt', es => es.map(e => e.textContent.replace(/\s+/g, ' ').trim()));
-    ok('picker: default + 2 Hebrew voices with online/offline + engine', opts.length === 3 && /ברירת מחדל של הטלפון/.test(opts[0]) && /קול 1/.test(opts[1]) && /אופליין/.test(opts[1]) && /אונליין/.test(opts[2]) && /Google/.test(opts[1]), opts.join(' || '));
+    ok('picker: auto + 2 Hebrew voices with online/offline + engine', opts.length === 3 && /אוטומטי – הקול העברי הטוב ביותר/.test(opts[0]) && /כרגע: קול 1/.test(opts[0]) && /קול 1 · מומלץ/.test(opts[1]) && /אופליין/.test(opts[1]) && /אונליין/.test(opts[2]) && /Google/.test(opts[1]), opts.join(' || '));
     await p.evaluate(() => { window.__calls = []; });
     await p.$$eval('#tvList .vopt', es => es[2].click());
     ok('select voice → ttsSetVoice + stored', (await calls(p)).includes('voice:he-il-x-hed-network') && (await p.evaluate(() => localStorage.getItem('carhub.ttsVoice'))) === 'he-il-x-hed-network');
@@ -137,11 +112,31 @@ window.AACar = {
     // saved voice disappeared
     tts.voices = tts.voices.slice(0, 1);
     const p2 = await open('/settings/', { native: live, tts });
-    ok('saved voice gone → back to phone default', (await p2.$eval('#tvState', e => e.textContent)) === 'ברירת מחדל של הטלפון', await p2.$eval('#tvState', e => e.textContent));
+    ok('saved voice gone → back to automatic', (await p2.$eval('#tvState', e => e.textContent)) === 'אוטומטי', await p2.$eval('#tvState', e => e.textContent));
     await p2.close(); await p.close(); }
   { const p = await open('/settings/', { native: live, tts: { ready: true, hebrew: false, voices: [], engines: [] } });
     ok('no Hebrew voices → install hint', await p.$eval('#tvNone', e => !e.classList.contains('hidden') && /עברית/.test(e.textContent)));
     await p.close(); }
+  { // 2.29: not Google's engine → guidance with verified path + buttons
+    const t2 = { ready: true, hebrew: true, engine: 'com.samsung.SMT', engineLabel: 'Samsung text-to-speech engine', google: false, googleInstalled: true, hq: false, auto: 'he-il-s',
+      engines: [{ name: 'com.samsung.SMT', label: 'Samsung text-to-speech engine' }, { name: 'com.google.android.tts', label: 'Speech Services by Google' }],
+      voices: [{ name: 'he-il-s', lang: 'he', quality: 300, network: false, installed: true }], voice: '', rate: 1 };
+    const p = await open('/settings/', { native: live, tts: t2 });
+    ok('no page errors (hint)', p.__e.length === 0, p.__e.join('|'));
+    const h = await p.$eval('#tvHint', e => ({ hidden: e.classList.contains('hidden'), t: e.textContent.replace(/\s+/g, ' ') }));
+    ok('non-Google engine → hint shown with the Samsung path', !h.hidden && /Samsung/.test(h.t) && /הגדרות ← ניהול כללי ← טקסט לדיבור ← מנוע מועדף: שירותי הדיבור של Google ← ⚙ ← התקנת נתוני קול ← עברית/.test(h.t) && /נגישות/.test(h.t), h.t);
+    await p.evaluate(() => { window.__calls = []; });
+    await p.click('#tvOpenSet'); await p.click('#tvOpenData');
+    ok('buttons → ttsOpenSettings + ttsInstallData', (await calls(p)).join('|') === 'openSettings|installData', (await calls(p)).join('|'));
+    if (SHOT) { await p.$eval('#tvCard', e => e.scrollIntoView()); await p.screenshot({ path: path.join(SHOT, 'settings-tts-hint-1280x720.png') }); }
+    await p.close();
+    t2.engine = 'com.google.android.tts'; t2.engineLabel = 'Speech Services by Google'; t2.google = true; t2.hq = false;
+    const p2 = await open('/settings/', { native: live, tts: t2 });
+    ok('Google but no good offline voice → hint (install voice)', await p2.$eval('#tvHint', e => !e.classList.contains('hidden') && /לא מותקן קול עברי איכותי/.test(e.textContent)));
+    t2.googleInstalled = false;
+    const p3 = await open('/settings/', { native: live, tts: t2 });
+    ok('Google not installed → install-data button hidden', await p3.$eval('#tvOpenData', e => e.classList.contains('hidden')));
+    await p3.close(); await p2.close(); }
   await b.close(); srv.close();
   console.log(fail ? '\nFAILED' : '\nALL PASSED'); process.exit(fail);
 })();
