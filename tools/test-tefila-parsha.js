@@ -97,10 +97,29 @@ const HEB = /[\u0591-\u05C7]/;
     await p.evaluate(() => { window.__spoken.length = 0; }); await p.click('#readBtn'); await sleep(50);
     ok('...and from the spoken text', !/ותחזירנו/.test((await p.evaluate(() => window.__spoken))[0].t));
     await p.close(); }
+  { const p = await open('/tefila/', { ls: { 'carhub.tefila.ret': null } });
+    ok('2.30: credit line «קול התפילות: ElevenLabs (elevenlabs.io)» is shown', /קול התפילות: ElevenLabs \(elevenlabs\.io\)/.test(await txt(p, '#ttsCredit')) && await p.evaluate(() => document.getElementById('ttsCredit').getBoundingClientRect().height > 0));
+    await p.evaluate(() => { window.__clips = []; window.AACar.playClips = (j, id) => window.__clips.push({ f: JSON.parse(j), id }); window.__spoken.length = 0; });
+    await p.click('#readBtn'); await sleep(100);
+    const c = await p.evaluate(() => window.__clips);
+    ok('2.30: app with playClips plays the recording /tts/v1/<sha1>.mp3 (no TTS)', c.length === 1 && c[0].id === 'tefila' && c[0].f.length === 1 && /^\/tts\/v1\/[0-9a-f]{40}\.mp3$/.test(c[0].f[0]) && (await p.evaluate(() => window.__spoken.length)) === 0, JSON.stringify(c));
+    const st = await p.evaluate(async f => (await fetch(f)).status, c[0] && c[0].f[0]);
+    ok('2.30: the recording file exists', st === 200, String(st));
+    await p.evaluate(() => window.__aaTtsEvent('tefila', 'cliperr')); await sleep(50);
+    const sp = await p.evaluate(() => window.__spoken);
+    ok('2.30: cliperr -> phone voice reads the same text, button still ■ עצור', sp.length === 1 && sp[0].id === 'tefila' && /יהי רצון/.test(sp[0].t) && /עצור/.test(await txt(p, '#readBtn')));
+    await p.close(); }
   { const p = await open('/tefila/', { native: false });
+    await p.evaluate(() => { window.__aud = []; window.Audio = function (src) { window.__aud.push(src); this.pause = function () {}; this.play = function () { return Promise.resolve(); }; }; });
+    await p.click('#readBtn'); await sleep(100);
+    const a = await p.evaluate(() => window.__aud);
+    ok('2.30: browser plays the recording with <audio>, no Web Speech', a.length === 1 && /^\/tts\/v1\/[0-9a-f]{40}\.mp3$/.test(a[0]) && (await p.evaluate(() => window.__web.length)) === 0, JSON.stringify(a));
+    await p.close(); }
+  { const p = await open('/tefila/', { native: false });
+    await p.evaluate(() => { window.Audio = function () { this.pause = function () {}; this.play = function () { return Promise.reject(new Error('blocked')); }; }; });
     await p.click('#readBtn'); await sleep(100);
     const w = await p.evaluate(() => window.__web.map(u => ({ t: u.text, lang: u.lang })));
-    ok('no native TTS: Web Speech fallback speaks Hebrew (he-IL), in chunks', w.length >= 2 && w.every(u => u.lang === 'he-IL' && !HEB.test(u.t)), 'chunks=' + w.length);
+    ok('no native TTS (recording fails to play): Web Speech fallback speaks Hebrew (he-IL), in chunks', w.length >= 2 && w.every(u => u.lang === 'he-IL' && !HEB.test(u.t)), 'chunks=' + w.length);
     await p.evaluate(() => window.__web.forEach(u => u.onend && u.onend())); await sleep(50);
     ok('when all chunks end the button resets', /הקרא/.test(await txt(p, '#readBtn')));
     await p.close(); }

@@ -74,6 +74,13 @@ Pages that need the internet (YouTube, weather, song recognition, City Pulse) sh
 
 The Android app is called **Car Hub** (the City Pulse tile was removed). Icons: `/icon.svg`, `/icon-192.png`, `/icon-512.png`, `/apple-touch-icon.png`, `/favicon.ico`, and `/manifest.webmanifest`.
 
+## Prayer voice – ElevenLabs recordings (v2.30)
+- תפילת הדרך (4 variants: with/without verses × returning today or not) and the 11 ברכות are pre-rendered mp3s in `tts/v1/<sha1>.mp3`, where sha1 = SHA-1 (UTF-8) of the exact text `CarHubSpeech.clean()` produces for the screen's read-aloud. Index: `tts/v1/clips.js` (`window.CarHubTtsClips = {v, credit, clips:[{h,t,f,d}]}`).
+- Voice: ElevenLabs «Itamar – Israeli Hebrew Narrator» (`l7Q9rbdCC6j3J5dNlOOg`), model `eleven_v3`, prompt = `[elderly voice] [strong Ashkenazi Yiddish accent] ` + text. Re-encoded 64 kbps mono; ID3 title ends with «– elevenlabs.io».
+- Free ElevenLabs plan → non-commercial use only, and the credit «קול התפילות: ElevenLabs (elevenlabs.io)» must stay visible (`#ttsCredit` on /tefila and /brachot, settings voice card, privacy page).
+- `common/speech.js`: `clipPlan(text)` finds a clip – or a run of clips joined by spaces (e.g. «הקרא» of all brachot) – for the cleaned text. App 2.30+: `AACar.playClips(json, id)` (native MediaPlayer, same audio attributes/focus as the TTS, files from the offline cache or the bundled hub); `'cliperr'` → `AACar.speak` of the same text. Browser: `<audio>` in sequence, Web Speech on failure. Older apps (no `playClips`) and any other text: phone TTS as before.
+- If a prayer text changes, its sha1 changes and the screen silently falls back to TTS until a new clip is rendered. Test: `node tools/test-tts-clips.js` (every prayer text maps to one clip, files exist).
+
 ## Icon-only fullscreen exit (v2.26)
 - YouTube captions toggle: «CC כתוביות» button (`#ccBtn`) in `.ctl2` next to «⛶ מסך מלא» (same auto-hide bar in fullscreen). Stored choice in localStorage `carhub.ytCaptions` ('1' = on, '0' = off); with no stored choice nothing is touched (YouTube's own behaviour) and the first press turns captions off. OFF → `setOption('captions','track',{})` + `unloadModule('captions')` (and legacy `cc`); ON → `loadModule` and the Hebrew track (`iw`/`he`, manual preferred over ASR) when listed. Re-applied on ready, on playing/buffering, on `onApiChange` and on the next video (+400/1200/3000 ms). Test: `tools/test-yt-captions.js` (mocked IFrame API).
 
