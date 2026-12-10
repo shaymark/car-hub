@@ -75,7 +75,7 @@ function decode(body) { try { return JSON.parse(decodeURIComponent(String(body).
     const keys = new Set(ev.flatMap(e => Object.keys(e.properties)));
     const allowed = ['token', 'distinct_id', 'time', '$insert_id', 'mp_lib', 'page', 'app_version', 'referrer_domain'];
     ok('only coarse properties', [...keys].every(k => allowed.includes(k)), [...keys].join(','));
-    ok('app_version 2.29, page /download/; referrer domain only if a referrer exists', ev.every(e => e.properties.app_version === '2.29' && e.properties.page === '/download/' && (!e.properties.referrer_domain || /^[a-z0-9.-]+$/i.test(e.properties.referrer_domain))), JSON.stringify(ev[0] && ev[0].properties));
+    ok('app_version 2.30, page /download/; referrer domain only if a referrer exists', ev.every(e => e.properties.app_version === '2.30' && e.properties.page === '/download/' && (!e.properties.referrer_domain || /^[a-z0-9.-]+$/i.test(e.properties.referrer_domain))), JSON.stringify(ev[0] && ev[0].properties));
     const ls = await s.p.evaluate(() => Object.keys(localStorage).filter(k => !k.startsWith('__')));
     const ck = await s.p.evaluate(() => document.cookie);
     ok('nothing stored: no localStorage keys, no cookies', ls.length === 0 && ck === '', JSON.stringify(ls) + ' ' + ck);
