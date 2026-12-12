@@ -41,7 +41,7 @@
       ]
     },
     {
-      "source": "/download/CarHub-v2.30.apk",
+      "source": "/download/CarHub-v2.31.apk",
       "headers": [
         {
           "key": "Content-Type",
@@ -49,7 +49,7 @@
         },
         {
           "key": "Content-Disposition",
-          "value": "attachment; filename=\"CarHub-v2.30.apk\""
+          "value": "attachment; filename=\"CarHub-v2.31.apk\""
         }
       ]
     }
@@ -60,8 +60,8 @@
       "destination": "/api/apk?name=CarHub.apk"
     },
     {
-      "source": "/download/CarHub-v2.30.apk",
-      "destination": "/api/apk?name=CarHub-v2.30.apk"
+      "source": "/download/CarHub-v2.31.apk",
+      "destination": "/api/apk?name=CarHub-v2.31.apk"
     }
   ]
 }
