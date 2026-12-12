@@ -4,7 +4,7 @@
 // ?part=N serves one part directly (diagnostics). GET and HEAD only. The download counter is not touched here.
 const five = v => [1, 2, 3, 4, 5].map(i => '/download/_parts/' + v + '.p' + i);
 const VERSIONS = {
-  'CarHub-v2.32.apk': { parts: five('v232'), total: 7753422, sha: 'eded4319ccf4dc5505efb8ceff561b63e99fe5a5d4403e81986aaaab76f97b76' },
+  'CarHub-v2.32.apk': { parts: five('v232'), total: 7754674, sha: 'a40c47708dbb53d1e139db1f9f07c00ce2505dd5a7678ed88aa5919768a48aed' },
   'CarHub-v2.31.apk': { parts: five('v231'), total: 7751602, sha: '9069a66c48cc348902f71d52442f84fac75ce037c710900df3e4fcfad66d4702' },
   'CarHub-v2.30.apk': { parts: ['/download/_parts/v230.p1', '/download/_parts/v230.p2'], total: 7738296, sha: '9155871fa6d2980bc94f2724b75063c67ee4de2afff6d46c40e7087a80c514b0' },
 };
