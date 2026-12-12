@@ -65,7 +65,7 @@ function decode(body) { try { return JSON.parse(decodeURIComponent(String(body).
   { const s = await open(CFG('testtoken123'));
     await clickDl(s.p, 'a.top-dl');
     await clickDl(s.p, 'a.chip');
-    await clickDl(s.p, 'a[href="/download/CarHub-v2.31.apk"]');
+    await clickDl(s.p, 'a[href="/download/CarHub-v2.32.apk"]');
     const ev = s.mp.filter(e => e.event === 'apk_download');
     ok('3 APK-link clicks → 3 apk_download events', ev.length === 3, JSON.stringify(s.mp.map(e => e.event)));
     ok('EU host with ip=0', s.urls.every(u => u.startsWith('https://api-eu.mixpanel.com/track?ip=0')), s.urls.join(' '));
@@ -75,7 +75,7 @@ function decode(body) { try { return JSON.parse(decodeURIComponent(String(body).
     const keys = new Set(ev.flatMap(e => Object.keys(e.properties)));
     const allowed = ['token', 'distinct_id', 'time', '$insert_id', 'mp_lib', 'page', 'app_version', 'referrer_domain'];
     ok('only coarse properties', [...keys].every(k => allowed.includes(k)), [...keys].join(','));
-    ok('app_version 2.31, page /download/; referrer domain only if a referrer exists', ev.every(e => e.properties.app_version === '2.31' && e.properties.page === '/download/' && (!e.properties.referrer_domain || /^[a-z0-9.-]+$/i.test(e.properties.referrer_domain))), JSON.stringify(ev[0] && ev[0].properties));
+    ok('app_version 2.32, page /download/; referrer domain only if a referrer exists', ev.every(e => e.properties.app_version === '2.32' && e.properties.page === '/download/' && (!e.properties.referrer_domain || /^[a-z0-9.-]+$/i.test(e.properties.referrer_domain))), JSON.stringify(ev[0] && ev[0].properties));
     const ls = await s.p.evaluate(() => Object.keys(localStorage).filter(k => !k.startsWith('__')));
     const ck = await s.p.evaluate(() => document.cookie);
     ok('nothing stored: no localStorage keys, no cookies', ls.length === 0 && ck === '', JSON.stringify(ls) + ' ' + ck);
