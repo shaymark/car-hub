@@ -10,13 +10,17 @@ const SHA256 = '9069a66c48cc348902f71d52442f84fac75ce037c710900df3e4fcfad66d4702
 module.exports = async (req, res) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.statusCode = 405; res.setHeader('Allow', 'GET, HEAD'); res.end(); return; }
   const q = new URL(req.url, 'https://x').searchParams;
-  const name = q.get('name') === 'CarHub.apk' ? 'CarHub.apk' : 'CarHub-v2.31.apk';
+  const old = q.get('name') === 'CarHub-v2.30.apk';
+  const name = q.get('name') === 'CarHub.apk' ? 'CarHub.apk' : old ? 'CarHub-v2.30.apk' : 'CarHub-v2.31.apk';
+  const parts = old ? ['/download/_parts/v230.p1', '/download/_parts/v230.p2'] : PARTS;
+  const total = old ? 7738296 : TOTAL;
+  const sha = old ? '9155871fa6d2980bc94f2724b75063c67ee4de2afff6d46c40e7087a80c514b0' : SHA256;
   const proto = String(req.headers['x-forwarded-proto'] || 'https').split(',')[0].trim();
   const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
   const base = proto + '://' + host;
   const one = q.get('part');
   const k = parseInt(one, 10);
-  const list = one ? (k >= 1 && k <= PARTS.length ? [PARTS[k - 1]] : []) : PARTS;
+  const list = one ? (k >= 1 && k <= parts.length ? [parts[k - 1]] : []) : parts;
   if (one && !list.length) { res.statusCode = 404; res.end(); return; }
   try {
     const rs = [];
@@ -29,8 +33,8 @@ module.exports = async (req, res) => {
     res.setHeader('Content-Type', 'application/vnd.android.package-archive');
     if (!one) {
       res.setHeader('Content-Disposition', 'attachment; filename="' + name + '"');
-      res.setHeader('Content-Length', String(TOTAL));
-      res.setHeader('X-APK-SHA256', SHA256);
+      res.setHeader('Content-Length', String(total));
+      res.setHeader('X-APK-SHA256', sha);
     }
     res.setHeader('X-Content-Type-Options', 'nosniff');
     if (req.method === 'HEAD') { res.end(); return; }
