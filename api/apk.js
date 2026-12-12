@@ -1,9 +1,9 @@
 // 2.31: serves the CarHub v2.31 APK (7,751,602 bytes) at /download/CarHub.apk and /download/CarHub-v2.31.apk (2.30 pattern).
-// The Vercel connector can upload at most ~6 MB of binary per file (8 MB of base64), so the APK is stored as two parts
+// The Vercel connector can upload at most ~6 MB of binary per file (8 MB of base64), so the APK is stored as parts (2.31: five ~1.5 MB parts; the MCP upload path fails on larger payloads)
 // under /download/_parts/ (not in git) and this function streams them back to back, byte for byte.
-// ?part=1|2 serves one part directly (diagnostics). GET and HEAD only. The download counter is not touched here.
+// ?part=1..5 serves one part directly (diagnostics). GET and HEAD only. The download counter is not touched here.
 const crypto = require('crypto');
-const PARTS = ['/download/_parts/v231.p1', '/download/_parts/v231.p2'];
+const PARTS = [1, 2, 3, 4, 5].map(i => '/download/_parts/v231.p' + i);
 const TOTAL = 7751602;
 const SHA256 = '9069a66c48cc348902f71d52442f84fac75ce037c710900df3e4fcfad66d4702';
 
@@ -15,7 +15,9 @@ module.exports = async (req, res) => {
   const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
   const base = proto + '://' + host;
   const one = q.get('part');
-  const list = one === '1' ? [PARTS[0]] : one === '2' ? [PARTS[1]] : PARTS;
+  const k = parseInt(one, 10);
+  const list = one ? (k >= 1 && k <= PARTS.length ? [PARTS[k - 1]] : []) : PARTS;
+  if (one && !list.length) { res.statusCode = 404; res.end(); return; }
   try {
     const rs = [];
     for (const p of list) {
