@@ -2,7 +2,7 @@
 // POST /api/recognize   (Content-Type: audio/*, כותרת X-BB: 1)   ->  { ok, found, song? } | { ok:false, error }
 // שגיאות: not_configured (אין AUDIOTAG_API_KEY) · quota (המכסה נגמרה) · rate (יותר מדי בקשות) · too_big · too_small · bad_type · service (שגיאת שירות / רשת)
 // המפתח נקרא רק מ-process.env.AUDIOTAG_API_KEY ולא נשמר ולא מוחזר ללקוח.
-// גיבוי: אם מוגדר AUDD_API_TOKEN ו-AudioTag נכשל (שגיאה/מכסה) – מנסים AudD. "לא נמצא" ב-AudioTag נשאר "לא נמצא".
+// גיבוי: אם מוגדר AUDD_API_TOKEN ו-AudioTag נכשל או לא מצא – מנסים AudD (שמחזיר גם timecode).
 const MAX_BYTES = 2 * 1024 * 1024;     // 2MB (קליפ של 10 שניות 16kHz = ~320KB)
 const MIN_BYTES = 8 * 1024;
 const PER_IP_MIN = 6;                  // בקשות לדקה לכל IP
@@ -80,10 +80,13 @@ module.exports = async (req, res) => {
   const ext = /wav/.test(ct) ? 'wav' : /mpeg|mp3/.test(ct) ? 'mp3' : /mp4|m4a|aac/.test(ct) ? 'm4a' : /webm/.test(ct) ? 'webm' : 'wav';
   let out = null;
   if (key) out = await viaAudioTag(key, buf, ct, ext);
-  if ((!out || out.err) && auddToken) {
+  // גיבוי AudD: כשהמפתח עדיין מוגדר – גם כשAudioTag נכשל וגם כשלא מצא (מאגר אחר, ותן גם timecode לקריוקי).
+  // כשהניסיון של AudD יסתיים הוא יחזיר שגיאת מכסה ופשוט נתעלם ממנו.
+  if ((!out || out.err || !out.song) && auddToken) {
     const a = await viaAudd(auddToken, buf, ct, ext);
-    if (a && !a.err) out = a;
-    else if (!out) out = a;
+    console.log('recognize audd fallback', a ? (a.err ? 'err:' + a.err : a.song ? 'found' : 'not found') : 'null');
+    if (a && !a.err && a.song) out = a;
+    else if (!out || out.err) out = a || out;
   }
   if (!out) return send(res, 503, { ok: false, error: 'not_configured' });
   if (out.err) return send(res, out.err === 'quota' || out.err === 'not_configured' ? 503 : 502, { ok: false, error: out.err });
@@ -192,6 +195,9 @@ async function viaAudioTag(key, buf, ct, ext) {
     const best = g.data.slice().sort((a, b) => (+b.confidence || 0) - (+a.confidence || 0))[0];
     const t = best.tracks && best.tracks[0];
     if (!t || !t[0]) return { song: null };
+    console.log('recognize best', JSON.stringify({ title: t[0], artist: t[1], conf: best.confidence }));
+    // ביטחון נמוך מאוד = כמעט תמיד התאמה שגויה; עדיף "לא נמצא" (ואז ננסה AudD) מאשר שיר לא נכון
+    if ((+best.confidence || 0) < 20) return { song: null };
     const song = { title: String(t[0]), artist: String(t[1] || ''), album: String(t[2] || ''), year: String(t[3] || '').slice(0, 4),
       cover: '', timecode: null, link: '', spotify: '', apple: '' };
     const c = await itunesCover(song.title, song.artist);
