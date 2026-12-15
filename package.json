@@ -1,0 +1,7 @@
+{
+  "name": "car-hub-il",
+  "private": true,
+  "dependencies": {
+    "shazamio-core": "1.3.1"
+  }
+}

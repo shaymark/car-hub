@@ -2,7 +2,8 @@
 // POST /api/recognize   (Content-Type: audio/*, כותרת X-BB: 1)   ->  { ok, found, song? } | { ok:false, error }
 // שגיאות: not_configured (אין AUDIOTAG_API_KEY) · quota (המכסה נגמרה) · rate (יותר מדי בקשות) · too_big · too_small · bad_type · service (שגיאת שירות / רשת)
 // המפתח נקרא רק מ-process.env.AUDIOTAG_API_KEY ולא נשמר ולא מוחזר ללקוח.
-// גיבוי: אם מוגדר AUDD_API_TOKEN ו-AudioTag נכשל או לא מצא – מנסים AudD (שמחזיר גם timecode).
+// סדר: Shazam (WASM, בלי חשבון) -> AudD (אם AUDD_API_TOKEN מוגדר) -> AudioTag (AUDIOTAG_API_KEY). כל שלב שנכשל/לא מצא מעביר לבא.
+const crypto = require('crypto');
 const MAX_BYTES = 2 * 1024 * 1024;     // 2MB (קליפ של 10 שניות 16kHz = ~320KB)
 const MIN_BYTES = 8 * 1024;
 const PER_IP_MIN = 6;                  // בקשות לדקה לכל IP
@@ -65,7 +66,6 @@ module.exports = async (req, res) => {
   if (origin && !allowed.test(origin) && !/^http:\/\/localhost(?::\d+)?$/i.test(origin))
     return send(res, 403, { ok: false, error: 'forbidden' });
   const key = process.env.AUDIOTAG_API_KEY, auddToken = process.env.AUDD_API_TOKEN;
-  if (!key && !auddToken) return send(res, 503, { ok: false, error: 'not_configured' });
   const ct = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
   if (!/^(audio\/|video\/webm|video\/mp4|application\/octet-stream)/.test(ct)) return send(res, 415, { ok: false, error: 'bad_type' });
   const len = +req.headers['content-length'] || 0;
@@ -78,15 +78,25 @@ module.exports = async (req, res) => {
   if (buf.length < MIN_BYTES) return send(res, 400, { ok: false, error: 'too_small' });
 
   const ext = /wav/.test(ct) ? 'wav' : /mpeg|mp3/.test(ct) ? 'mp3' : /mp4|m4a|aac/.test(ct) ? 'm4a' : /webm/.test(ct) ? 'webm' : 'wav';
+  // סדר הניסיונות: Shazam (חתימת שמע מחושבת בשרת, בלי חשבון/מפתח) -> AudD (כל עוד תקופת הניסיון פעילה) -> AudioTag.
+  // כל שלב שנכשל או לא מצא מעביר לבא אחריו.
   let out = null;
-  if (key) out = await viaAudioTag(key, buf, ct, ext);
-  // גיבוי AudD: כשהמפתח עדיין מוגדר – גם כשAudioTag נכשל וגם כשלא מצא (מאגר אחר, ותן גם timecode לקריוקי).
-  // כשהניסיון של AudD יסתיים הוא יחזיר שגיאת מכסה ופשוט נתעלם ממנו.
+  const note = (name, r) => console.log('recognize', name, r ? (r.err ? 'err:' + r.err : r.song ? 'found' : 'not found') : 'null');
+  const better = (cur, r) => (r && !r.err && r.song) ? r : (cur && !cur.err ? cur : (r || cur));
+  {
+    const r = await viaShazam(buf);
+    note('shazam', r);
+    out = better(out, r);
+  }
   if ((!out || out.err || !out.song) && auddToken) {
-    const a = await viaAudd(auddToken, buf, ct, ext);
-    console.log('recognize audd fallback', a ? (a.err ? 'err:' + a.err : a.song ? 'found' : 'not found') : 'null');
-    if (a && !a.err && a.song) out = a;
-    else if (!out || out.err) out = a || out;
+    const r = await viaAudd(auddToken, buf, ct, ext);
+    note('audd', r);
+    out = better(out, r);
+  }
+  if ((!out || out.err || !out.song) && key) {
+    const r = await viaAudioTag(key, buf, ct, ext);
+    note('audiotag', r);
+    out = better(out, r);
   }
   if (!out) return send(res, 503, { ok: false, error: 'not_configured' });
   if (out.err) return send(res, out.err === 'quota' || out.err === 'not_configured' ? 503 : 502, { ok: false, error: out.err });
@@ -127,6 +137,57 @@ function padWav(buf, minSec, info) {
     out.writeUInt32LE(out.length - 8, 4);
     return out;
   } catch (e) { return buf; }
+}
+
+// ---------- Shazam (לא רשמי; בלי חשבון) ----------
+// חתימת השמע מחושבת כאן ב-WASM (חבילת shazamio-core) ונשלחת לנקודת הקצה של אפליקציית Shazam. אין מפתח ואין הרשמה.
+// זה לא API רשמי: עלול להשתנות/להיחסם בכל רגע, ולכן זה רק שלב ראשון עם גיבויים אחריו.
+let szCore;
+function shazamCore() {
+  if (szCore === undefined) { try { szCore = require('shazamio-core'); } catch (e) { console.log('recognize shazam wasm load failed', String(e && e.message).slice(0, 120)); szCore = null; } }
+  return szCore;
+}
+async function viaShazam(buf) {
+  const core = shazamCore();
+  if (!core) return { err: 'service' };
+  const t0 = Date.now();
+  try {
+    const sigs = core.recognizeBytes(new Uint8Array(buf.buffer, buf.byteOffset, buf.length));
+    if (!sigs || !sigs.length) return { song: null };
+    const sg = sigs[sigs.length - 1];
+    const body = JSON.stringify({ timezone: 'Asia/Jerusalem', signature: { uri: sg.uri, samplems: sg.samplems }, timestamp: Date.now(), context: {}, geolocation: {} });
+    sigs.forEach(x => { try { x.free(); } catch (e) {} });
+    const uid = () => crypto.randomUUID().toUpperCase();
+    let j = null, status = 0;
+    for (let a = 0; a < 4; a++) {
+      const url = 'https://amp.shazam.com/discovery/v5/he/IL/iphone/-/tag/' + uid() + '/' + uid() +
+        '?sync=true&webv3=true&sampling=true&connected=&shazamapiversion=v3&sharehub=true&hubv5minorversion=v5.1&hidelb=true&video=v3';
+      const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 8000);
+      let r;
+      try {
+        r = await fetch(url, { method: 'POST', signal: ctl.signal, body, headers: { 'Content-Type': 'application/json', 'X-Shazam-Platform': 'IPHONE', 'X-Shazam-AppVersion': '14.1.0', 'Accept': '*/*', 'Accept-Language': 'he',
+          'User-Agent': 'Dalvik/2.1.0 (Linux; U; Android 6.0.1; SM-G920F Build/MMB29K)' } });
+      } finally { clearTimeout(to); }
+      status = r.status;
+      if (status === 429 && a < 3) { await sleep(900 * (a + 1)); continue; }   // 429 = הגבלת קצב לפי IP (ב-Vercel ה-IP משותף); כל ניסיון חוזר מקבל UUID חדש
+      if (status === 200) j = await r.json().catch(() => null);
+      break;
+    }
+    if (status !== 200 || !j) { console.log('recognize shazam http', status); return { err: 'service' }; }
+    const m = j.matches && j.matches[0], t = j.track;
+    if (!m || !t || !t.title) return { song: null };
+    console.log('recognize shazam match', JSON.stringify({ title: t.title, offset: m.offset, ts: m.timeskew, fs: m.frequencyskew, ms: Date.now() - t0 }));
+    // התאמה "מעוותת" בזמן/תדר = כמעט תמיד שגויה
+    if (Math.abs(+m.timeskew || 0) > 2e-3 || Math.abs(+m.frequencyskew || 0) > 2e-3) return { song: null };
+    const meta = {}; ((t.sections && t.sections[0] && t.sections[0].metadata) || []).forEach(x => { if (x && x.title) meta[x.title] = x.text; });
+    const img = t.images && (t.images.coverarthq || t.images.coverart) || '';
+    return { song: {
+      title: String(t.title), artist: String(t.subtitle || ''), album: String(meta.Album || ''), year: String(meta.Released || '').replace(/\D/g, '').slice(-4),
+      cover: img ? String(img).replace(/\/\d+x\d+(cc|bb)\./, '/600x600$1.') : '',
+      timecode: isFinite(+m.offset) && +m.offset >= 0 ? +(+m.offset).toFixed(2) : null,
+      link: t.url || '', spotify: '', apple: '',
+    } };
+  } catch (e) { console.log('recognize shazam error', String(e && e.message).slice(0, 120)); return { err: 'service' }; }
 }
 
 // ---------- AudioTag ----------

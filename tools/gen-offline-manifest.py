@@ -6,7 +6,7 @@ Not listed: api/ (serverless), tools/, README, vercel.json, dotfiles, media/sim 
 import hashlib, json, subprocess, sys
 
 SKIP_PREFIX = ('api/', 'tools/', 'media/sim/', 'download/')
-SKIP_NAMES = {'README.md', 'vercel.json', 'offline-manifest.json'}
+SKIP_NAMES = {'README.md', 'vercel.json', 'offline-manifest.json', 'package.json'}
 
 files = []
 for f in subprocess.check_output(['git', 'ls-files']).decode().split('\n'):
