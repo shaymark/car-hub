@@ -114,5 +114,10 @@
       "source": "/download/CarHub-v2.33.apk",
       "destination": "/api/apk?name=CarHub-v2.33.apk"
     }
-  ]
+  ],
+  "functions": {
+    "api/recognize.js": {
+      "maxDuration": 30
+    }
+  }
 }

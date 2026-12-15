@@ -1,7 +1,8 @@
-// זיהוי שיר: מקבל קליפ שמע קצר (WAV/MP3/M4A/WebM, גוף בינארי גולמי) ושולח ל-AudD.
+// זיהוי שיר: מקבל קליפ שמע קצר (WAV/MP3/M4A/WebM, גוף בינארי גולמי) ושולח ל-AudioTag (audiotag.info, חינם עד 3 שעות שמע בחודש).
 // POST /api/recognize   (Content-Type: audio/*, כותרת X-BB: 1)   ->  { ok, found, song? } | { ok:false, error }
-// שגיאות: not_configured (אין AUDD_API_TOKEN) · rate (יותר מדי בקשות) · too_big · too_small · bad_type · service (שגיאת AudD / רשת)
-// הטוקן נקרא רק מ-process.env.AUDD_API_TOKEN ולא נשמר ולא מוחזר ללקוח.
+// שגיאות: not_configured (אין AUDIOTAG_API_KEY) · quota (המכסה נגמרה) · rate (יותר מדי בקשות) · too_big · too_small · bad_type · service (שגיאת שירות / רשת)
+// המפתח נקרא רק מ-process.env.AUDIOTAG_API_KEY ולא נשמר ולא מוחזר ללקוח.
+// גיבוי: אם מוגדר AUDD_API_TOKEN ו-AudioTag נכשל (שגיאה/מכסה) – מנסים AudD. "לא נמצא" ב-AudioTag נשאר "לא נמצא".
 const MAX_BYTES = 2 * 1024 * 1024;     // 2MB (קליפ של 10 שניות 16kHz = ~320KB)
 const MIN_BYTES = 8 * 1024;
 const PER_IP_MIN = 6;                  // בקשות לדקה לכל IP
@@ -63,8 +64,8 @@ module.exports = async (req, res) => {
   const allowed = /^https:\/\/((biobeat-car-hub|car-hub-il)(\.vercel\.app|-[a-z0-9-]+\.vercel\.app)|localhost(?::\d+)?)$/i;
   if (origin && !allowed.test(origin) && !/^http:\/\/localhost(?::\d+)?$/i.test(origin))
     return send(res, 403, { ok: false, error: 'forbidden' });
-  const token = process.env.AUDD_API_TOKEN;
-  if (!token) return send(res, 503, { ok: false, error: 'not_configured' });
+  const key = process.env.AUDIOTAG_API_KEY, auddToken = process.env.AUDD_API_TOKEN;
+  if (!key && !auddToken) return send(res, 503, { ok: false, error: 'not_configured' });
   const ct = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
   if (!/^(audio\/|video\/webm|video\/mp4|application\/octet-stream)/.test(ct)) return send(res, 415, { ok: false, error: 'bad_type' });
   const len = +req.headers['content-length'] || 0;
@@ -76,39 +77,109 @@ module.exports = async (req, res) => {
   catch (e) { return e.code === 'too_big' ? send(res, 413, { ok: false, error: 'too_big' }) : send(res, 400, { ok: false, error: 'read' }); }
   if (buf.length < MIN_BYTES) return send(res, 400, { ok: false, error: 'too_small' });
 
+  const ext = /wav/.test(ct) ? 'wav' : /mpeg|mp3/.test(ct) ? 'mp3' : /mp4|m4a|aac/.test(ct) ? 'm4a' : /webm/.test(ct) ? 'webm' : 'wav';
+  let out = null;
+  if (key) out = await viaAudioTag(key, buf, ct, ext);
+  if ((!out || out.err) && auddToken) {
+    const a = await viaAudd(auddToken, buf, ct, ext);
+    if (a && !a.err) out = a;
+    else if (!out) out = a;
+  }
+  if (!out) return send(res, 503, { ok: false, error: 'not_configured' });
+  if (out.err) return send(res, out.err === 'quota' || out.err === 'not_configured' ? 503 : 502, { ok: false, error: out.err });
+  if (!out.song) return send(res, 200, { ok: true, found: false });
+  send(res, 200, { ok: true, found: true, song: out.song });
+};
+
+// ---------- AudioTag ----------
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function atPost(fields, file, ms) {
+  const fd = new FormData();
+  for (const k in fields) fd.append(k, fields[k]);
+  if (file) fd.append('file', new Blob([file.buf], { type: file.type || 'audio/wav' }), 'clip.' + file.ext);
+  const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), ms);
+  try {
+    const r = await fetch('https://audiotag.info/api', { method: 'POST', body: fd, signal: ctl.signal });
+    return await r.json().catch(() => null);
+  } finally { clearTimeout(to); }
+}
+function norm(x) { return String(x || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); }
+// עטיפת אלבום (אופציונלי) מ-iTunes Search – בלי מפתח. מתקבל רק אם השם והאמן תואמים.
+async function itunesCover(title, artist) {
+  try {
+    const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 2500);
+    const u = 'https://itunes.apple.com/search?media=music&entity=song&limit=5&country=il&term=' + encodeURIComponent(title + ' ' + artist);
+    const r = await fetch(u, { signal: ctl.signal }); clearTimeout(to);
+    const j = await r.json().catch(() => null);
+    const nt = norm(title), na = norm(artist);
+    const m = j && j.results && j.results.find(x => x.artworkUrl100 && norm(x.trackName) === nt && (norm(x.artistName).includes(na) || na.includes(norm(x.artistName))));
+    return m ? { cover: String(m.artworkUrl100).replace(/\/\d+x\d+bb\./, '/600x600bb.'), apple: m.trackViewUrl || '' } : null;
+  } catch (e) { return null; }
+}
+async function viaAudioTag(key, buf, ct, ext) {
+  try {
+    const j = await atPost({ apikey: key, action: 'identify' }, { buf, type: ct, ext }, 20000);
+    if (!j) return { err: 'service' };
+    if (!j.success) {
+      const e = String(j.error || '');
+      if (/credit|balance/i.test(e)) return { err: 'quota' };
+      if (/api key/i.test(e)) return { err: 'not_configured' };
+      if (/too short/i.test(e)) return { err: 'too_small' };
+      if (/no audio found/i.test(e)) return { err: 'too_small' };
+      return { err: 'service' };
+    }
+    const token = j.token;
+    if (!token) return { err: 'service' };
+    const t0 = Date.now();
+    let g = null;
+    while (Date.now() - t0 < 25000) {
+      await sleep(900);
+      g = await atPost({ apikey: key, action: 'get_result', token }, null, 8000).catch(() => null);
+      if (!g) continue;
+      if (!g.success) { if (/no recognition result/i.test(String(g.error || ''))) return { song: null }; if (/not ready/i.test(String(g.error || ''))) continue; return { err: 'service' }; }
+      if (g.result !== 'wait') break;
+    }
+    if (!g || g.result === 'wait') return { err: 'service' };
+    if (g.result !== 'found' || !Array.isArray(g.data) || !g.data.length) return { song: null };
+    const best = g.data.slice().sort((a, b) => (+b.confidence || 0) - (+a.confidence || 0))[0];
+    const t = best.tracks && best.tracks[0];
+    if (!t || !t[0]) return { song: null };
+    const song = { title: String(t[0]), artist: String(t[1] || ''), album: String(t[2] || ''), year: String(t[3] || '').slice(0, 4),
+      cover: '', timecode: null, link: '', spotify: '', apple: '' };
+    const c = await itunesCover(song.title, song.artist);
+    if (c) { song.cover = c.cover; song.apple = c.apple; }
+    return { song };
+  } catch (e) { return { err: 'service' }; }
+}
+
+// ---------- AudD (גיבוי) ----------
+async function viaAudd(token, buf, ct, ext) {
   try {
     const fd = new FormData();
     fd.append('api_token', token);
     fd.append('return', 'apple_music,spotify');
     fd.append('market', 'il');
-    const ext = /wav/.test(ct) ? 'wav' : /mpeg|mp3/.test(ct) ? 'mp3' : /mp4|m4a|aac/.test(ct) ? 'm4a' : /webm/.test(ct) ? 'webm' : 'wav';
     fd.append('file', new Blob([buf], { type: ct || 'audio/wav' }), 'clip.' + ext);
     const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 20000);
     const r = await fetch('https://api.audd.io/', { method: 'POST', body: fd, signal: ctl.signal });
     clearTimeout(to);
     const j = await r.json().catch(() => null);
-    if (!j) return send(res, 502, { ok: false, error: 'service' });
+    if (!j) return { err: 'service' };
     if (j.status === 'error') {
       const code = j.error && j.error.error_code;
-      // 901 = המכסה נגמרה / אין טוקן, 900 = טוקן לא תקין -> השירות לא מוגדר כראוי
-      if (code === 900 || code === 901) return send(res, 503, { ok: false, error: code === 901 ? 'quota' : 'not_configured' });
-      if (code === 300 || code === 500) return send(res, 200, { ok: true, found: false });
-      return send(res, 502, { ok: false, error: 'service' });
+      if (code === 900 || code === 901) return { err: code === 901 ? 'quota' : 'not_configured' };
+      if (code === 300 || code === 500) return { song: null };
+      return { err: 'service' };
     }
     const x = j.result;
-    if (!x || !x.title) return send(res, 200, { ok: true, found: false });
+    if (!x || !x.title) return { song: null };
     const am = x.apple_music || {}, sp = x.spotify || {};
-    send(res, 200, {
-      ok: true, found: true,
-      song: {
-        title: x.title, artist: x.artist || '', album: x.album || (sp.album && sp.album.name) || am.albumName || '',
-        year: String(x.release_date || '').slice(0, 4), cover: art(x),
-        timecode: sec(x.timecode),            // שנייה בשיר שבה התחיל הקליפ
-        link: x.song_link || '', spotify: (sp.external_urls && sp.external_urls.spotify) || '', apple: am.url || '',
-      },
-    });
-  } catch (e) {
-    send(res, 502, { ok: false, error: 'service' });
-  }
-};
+    return { song: {
+      title: x.title, artist: x.artist || '', album: x.album || (sp.album && sp.album.name) || am.albumName || '',
+      year: String(x.release_date || '').slice(0, 4), cover: art(x),
+      timecode: sec(x.timecode),
+      link: x.song_link || '', spotify: (sp.external_urls && sp.external_urls.spotify) || '', apple: am.url || '',
+    } };
+  } catch (e) { return { err: 'service' }; }
+}
 module.exports.config = { api: { bodyParser: false } };
