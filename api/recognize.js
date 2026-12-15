@@ -93,23 +93,34 @@ module.exports = async (req, res) => {
 
 // AudioTag דוחה קליפים קצרים מ-12 שניות ("audio is too short"), והאפליקציה מקליטה 10 שניות.
 // לכן קליפ WAV (PCM) קצר מ-13 שניות מרופד בשקט עד 13 שניות לפני השליחה. פורמטים אחרים נשלחים כמו שהם.
-function padWav(buf, minSec) {
+function padWav(buf, minSec, info) {
   try {
     if (buf.length < 44 || buf.toString('ascii', 0, 4) !== 'RIFF' || buf.toString('ascii', 8, 12) !== 'WAVE') return buf;
     let off = 12, fmt = null, dataOff = -1, dataLen = 0;
     while (off + 8 <= buf.length) {
       const id = buf.toString('ascii', off, off + 4), len = buf.readUInt32LE(off + 4);
-      if (id === 'fmt ') fmt = { format: buf.readUInt16LE(off + 8), ch: buf.readUInt16LE(off + 10), rate: buf.readUInt32LE(off + 12), align: buf.readUInt16LE(off + 20) };
+      if (id === 'fmt ') fmt = { format: buf.readUInt16LE(off + 8), ch: buf.readUInt16LE(off + 10), rate: buf.readUInt32LE(off + 12), align: buf.readUInt16LE(off + 20), bits: buf.readUInt16LE(off + 22) };
       if (id === 'data') { dataOff = off + 8; dataLen = Math.min(len, buf.length - dataOff); break; }
       off += 8 + len + (len & 1);
     }
     if (!fmt || dataOff < 0 || !fmt.align || !fmt.rate) return buf;
     const dur = dataLen / (fmt.align * fmt.rate);
-    if (dur >= minSec) return buf;
-    let add = Math.ceil((minSec - dur) * fmt.rate) * fmt.align;
-    const data = buf.subarray(dataOff, dataOff + dataLen);
+    let data = buf.subarray(dataOff, dataOff + dataLen);
+    if (info) { info.rate = fmt.rate; info.ch = fmt.ch; info.bits = fmt.bits; info.dur = +dur.toFixed(2); }
+    // רמת הקלטה: הטלפון (מקור UNPROCESSED) מקליט לעיתים בשקט; מנרמלים כך שהשיא יגיע לכ-90% (הגברה עד x30)
+    if (fmt.format === 1 && fmt.bits === 16) {
+      const n = Math.floor(data.length / 2); let peak = 0, sum = 0;
+      for (let i = 0; i < n; i++) { const v = data.readInt16LE(i * 2); const m = v < 0 ? -v : v; if (m > peak) peak = m; sum += v * v; }
+      if (info) { info.peak = +(peak / 32768).toFixed(3); info.rms = +(Math.sqrt(sum / (n || 1)) / 32768).toFixed(4); }
+      if (peak > 0 && peak < 24000) {
+        const g = Math.min(30, 0.9 * 32768 / peak), o = Buffer.alloc(n * 2);
+        for (let i = 0; i < n; i++) { let v = Math.round(data.readInt16LE(i * 2) * g); o.writeInt16LE(v > 32767 ? 32767 : v < -32768 ? -32768 : v, i * 2); }
+        data = o; if (info) info.gain = +g.toFixed(1);
+      }
+    }
+    let add = dur >= minSec ? 0 : Math.ceil((minSec - dur) * fmt.rate) * fmt.align;
     const out = Buffer.concat([buf.subarray(0, dataOff), data, Buffer.alloc(add)]);
-    out.writeUInt32LE(dataLen + add, dataOff - 4);
+    out.writeUInt32LE(data.length + add, dataOff - 4);
     out.writeUInt32LE(out.length - 8, 4);
     return out;
   } catch (e) { return buf; }
@@ -152,7 +163,9 @@ async function itunesCover(title, artist) {
 const cov = m => String(m.artworkUrl100).replace(/\/\d+x\d+bb\./, '/600x600bb.');
 async function viaAudioTag(key, buf, ct, ext) {
   try {
-    const j = await atPost({ apikey: key, action: 'identify' }, { buf: ext === 'wav' ? padWav(buf, 13) : buf, type: ct, ext }, 20000);
+    const info = { bytes: buf.length, ct }; const tStart = Date.now();
+    const j = await atPost({ apikey: key, action: 'identify' }, { buf: ext === 'wav' ? padWav(buf, 13, info) : buf, type: ct, ext }, 20000);
+    console.log('recognize clip', JSON.stringify(info), 'identify:', j ? (j.success ? 'ok' : String(j.error)) : 'null');
     if (!j) return { err: 'service' };
     if (!j.success) {
       const e = String(j.error || '');
@@ -173,6 +186,7 @@ async function viaAudioTag(key, buf, ct, ext) {
       if (!g.success) { if (/no recognition result/i.test(String(g.error || ''))) return { song: null }; if (/not ready/i.test(String(g.error || ''))) continue; return { err: 'service' }; }
       if (g.result !== 'wait') break;
     }
+    console.log('recognize result', g ? JSON.stringify({ ok: g.success, result: g.result, err: g.error || null, n: Array.isArray(g.data) ? g.data.length : 0, conf: Array.isArray(g.data) && g.data[0] ? g.data[0].confidence : null }) : 'null', 'ms', Date.now() - tStart);
     if (!g || g.result === 'wait') return { err: 'service' };
     if (g.result !== 'found' || !Array.isArray(g.data) || !g.data.length) return { song: null };
     const best = g.data.slice().sort((a, b) => (+b.confidence || 0) - (+a.confidence || 0))[0];
