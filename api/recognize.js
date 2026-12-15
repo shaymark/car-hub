@@ -91,6 +91,30 @@ module.exports = async (req, res) => {
   send(res, 200, { ok: true, found: true, song: out.song });
 };
 
+// AudioTag דוחה קליפים קצרים מ-12 שניות ("audio is too short"), והאפליקציה מקליטה 10 שניות.
+// לכן קליפ WAV (PCM) קצר מ-13 שניות מרופד בשקט עד 13 שניות לפני השליחה. פורמטים אחרים נשלחים כמו שהם.
+function padWav(buf, minSec) {
+  try {
+    if (buf.length < 44 || buf.toString('ascii', 0, 4) !== 'RIFF' || buf.toString('ascii', 8, 12) !== 'WAVE') return buf;
+    let off = 12, fmt = null, dataOff = -1, dataLen = 0;
+    while (off + 8 <= buf.length) {
+      const id = buf.toString('ascii', off, off + 4), len = buf.readUInt32LE(off + 4);
+      if (id === 'fmt ') fmt = { format: buf.readUInt16LE(off + 8), ch: buf.readUInt16LE(off + 10), rate: buf.readUInt32LE(off + 12), align: buf.readUInt16LE(off + 20) };
+      if (id === 'data') { dataOff = off + 8; dataLen = Math.min(len, buf.length - dataOff); break; }
+      off += 8 + len + (len & 1);
+    }
+    if (!fmt || dataOff < 0 || !fmt.align || !fmt.rate) return buf;
+    const dur = dataLen / (fmt.align * fmt.rate);
+    if (dur >= minSec) return buf;
+    let add = Math.ceil((minSec - dur) * fmt.rate) * fmt.align;
+    const data = buf.subarray(dataOff, dataOff + dataLen);
+    const out = Buffer.concat([buf.subarray(0, dataOff), data, Buffer.alloc(add)]);
+    out.writeUInt32LE(dataLen + add, dataOff - 4);
+    out.writeUInt32LE(out.length - 8, 4);
+    return out;
+  } catch (e) { return buf; }
+}
+
 // ---------- AudioTag ----------
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function atPost(fields, file, ms) {
@@ -108,17 +132,27 @@ function norm(x) { return String(x || '').toLowerCase().replace(/[^\p{L}\p{N}]+/
 async function itunesCover(title, artist) {
   try {
     const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 2500);
-    const u = 'https://itunes.apple.com/search?media=music&entity=song&limit=5&country=il&term=' + encodeURIComponent(title + ' ' + artist);
+    const u = 'https://itunes.apple.com/search?media=music&entity=song&limit=8&country=il&term=' + encodeURIComponent(title + ' ' + artist);
     const r = await fetch(u, { signal: ctl.signal }); clearTimeout(to);
     const j = await r.json().catch(() => null);
+    const res = (j && j.results) || [];
     const nt = norm(title), na = norm(artist);
-    const m = j && j.results && j.results.find(x => x.artworkUrl100 && norm(x.trackName) === nt && (norm(x.artistName).includes(na) || na.includes(norm(x.artistName))));
-    return m ? { cover: String(m.artworkUrl100).replace(/\/\d+x\d+bb\./, '/600x600bb.'), apple: m.trackViewUrl || '' } : null;
+    const artOk = x => { const a = norm(x.artistName); return a && na && (a.includes(na) || na.includes(a)); };
+    let m = res.find(x => x.artworkUrl100 && norm(x.trackName) === nt && artOk(x));
+    if (m) return { cover: cov(m), apple: m.trackViewUrl || '' };
+    // AudioTag מחזיר שירים עבריים בתעתיק לטיני ("Shnei Meshugaim"). אם שם השיר לטיני והאמן תואם –
+    // לוקחים את התוצאה הראשונה של אותו אמן ומציגים את השם כפי שהוא ב-iTunes (בעברית בחנות הישראלית).
+    if (/^[\x00-\x7f]*$/.test(title)) {
+      m = res.find(x => x.artworkUrl100 && artOk(x));
+      if (m) return { cover: cov(m), apple: m.trackViewUrl || '', title: /[\u0590-\u05ff]/.test(m.trackName) ? m.trackName : '' };
+    }
+    return null;
   } catch (e) { return null; }
 }
+const cov = m => String(m.artworkUrl100).replace(/\/\d+x\d+bb\./, '/600x600bb.');
 async function viaAudioTag(key, buf, ct, ext) {
   try {
-    const j = await atPost({ apikey: key, action: 'identify' }, { buf, type: ct, ext }, 20000);
+    const j = await atPost({ apikey: key, action: 'identify' }, { buf: ext === 'wav' ? padWav(buf, 13) : buf, type: ct, ext }, 20000);
     if (!j) return { err: 'service' };
     if (!j.success) {
       const e = String(j.error || '');
@@ -147,7 +181,8 @@ async function viaAudioTag(key, buf, ct, ext) {
     const song = { title: String(t[0]), artist: String(t[1] || ''), album: String(t[2] || ''), year: String(t[3] || '').slice(0, 4),
       cover: '', timecode: null, link: '', spotify: '', apple: '' };
     const c = await itunesCover(song.title, song.artist);
-    if (c) { song.cover = c.cover; song.apple = c.apple; }
+    if (c) { song.cover = c.cover; song.apple = c.apple; if (c.title) song.title = c.title; }
+    if (/^\[no album/i.test(song.album)) song.album = '';
     return { song };
   } catch (e) { return { err: 'service' }; }
 }
