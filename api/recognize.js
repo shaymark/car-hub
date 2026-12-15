@@ -81,26 +81,31 @@ module.exports = async (req, res) => {
   // סדר הניסיונות: Shazam (חתימת שמע מחושבת בשרת, בלי חשבון/מפתח) -> AudD (כל עוד תקופת הניסיון פעילה) -> AudioTag.
   // כל שלב שנכשל או לא מצא מעביר לבא אחריו.
   let out = null;
+  const stats = ['total'];
   const note = (name, r) => console.log('recognize', name, r ? (r.err ? 'err:' + r.err : r.song ? 'found' : 'not found') : 'null');
   const better = (cur, r) => (r && !r.err && r.song) ? r : (cur && !cur.err ? cur : (r || cur));
   {
     const r = await viaShazam(buf);
     note('shazam', r);
+    { const o = statsOutcome(r); if (o === 'found') stats.push('shazam-found'); else if (o === 'notfound') stats.push('shazam-notfound'); else if (r && r.status === 429) stats.push('shazam-refused'); else stats.push('shazam-error'); }
     out = better(out, r);
   }
   if ((!out || out.err || !out.song) && auddToken) {
     const r = await viaAudd(auddToken, buf, ct, ext);
     note('audd', r);
+    stats.push('audd-' + statsOutcome(r));
     out = better(out, r);
   }
   if ((!out || out.err || !out.song) && key) {
     const r = await viaAudioTag(key, buf, ct, ext);
     note('audiotag', r);
+    stats.push('audiotag-' + statsOutcome(r));
     out = better(out, r);
   }
-  if (!out) return send(res, 503, { ok: false, error: 'not_configured' });
-  if (out.err) return send(res, out.err === 'quota' || out.err === 'not_configured' ? 503 : 502, { ok: false, error: out.err });
-  if (!out.song) return send(res, 200, { ok: true, found: false });
+  if (!out) { stats.push('final-error'); statsCount(stats); return send(res, 503, { ok: false, error: 'not_configured' }); }
+  if (out.err) { stats.push('final-error'); statsCount(stats); return send(res, out.err === 'quota' || out.err === 'not_configured' ? 503 : 502, { ok: false, error: out.err }); }
+  if (!out.song) { stats.push('final-notfound'); statsCount(stats); return send(res, 200, { ok: true, found: false }); }
+  stats.push('final-found'); statsCount(stats);
   send(res, 200, { ok: true, found: true, song: out.song });
 };
 
@@ -150,6 +155,7 @@ function shazamCore() {
 async function viaShazam(buf) {
   const core = shazamCore();
   if (!core) return { err: 'service' };
+  let status = 0;
   const t0 = Date.now();
   try {
     const sigs = core.recognizeBytes(new Uint8Array(buf.buffer, buf.byteOffset, buf.length));
@@ -158,7 +164,7 @@ async function viaShazam(buf) {
     const body = JSON.stringify({ timezone: 'Asia/Jerusalem', signature: { uri: sg.uri, samplems: sg.samplems }, timestamp: Date.now(), context: {}, geolocation: {} });
     sigs.forEach(x => { try { x.free(); } catch (e) {} });
     const uid = () => crypto.randomUUID().toUpperCase();
-    let j = null, status = 0;
+    let j = null;
     for (let a = 0; a < 4; a++) {
       const url = 'https://amp.shazam.com/discovery/v5/he/IL/iphone/-/tag/' + uid() + '/' + uid() +
         '?sync=true&webv3=true&sampling=true&connected=&shazamapiversion=v3&sharehub=true&hubv5minorversion=v5.1&hidelb=true&video=v3';
@@ -173,7 +179,7 @@ async function viaShazam(buf) {
       if (status === 200) j = await r.json().catch(() => null);
       break;
     }
-    if (status !== 200 || !j) { console.log('recognize shazam http', status); return { err: 'service' }; }
+    if (status !== 200 || !j) { console.log('recognize shazam http', status); return { err: 'service', status }; }
     const m = j.matches && j.matches[0], t = j.track;
     if (!m || !t || !t.title) return { song: null };
     console.log('recognize shazam match', JSON.stringify({ title: t.title, offset: m.offset, ts: m.timeskew, fs: m.frequencyskew, ms: Date.now() - t0 }));
@@ -187,7 +193,7 @@ async function viaShazam(buf) {
       timecode: isFinite(+m.offset) && +m.offset >= 0 ? +(+m.offset).toFixed(2) : null,
       link: t.url || '', spotify: '', apple: '',
     } };
-  } catch (e) { console.log('recognize shazam error', String(e && e.message).slice(0, 120)); return { err: 'service' }; }
+  } catch (e) { console.log('recognize shazam error', String(e && e.message).slice(0, 120)); return { err: 'service', status }; }
 }
 
 // ---------- AudioTag ----------
@@ -298,4 +304,33 @@ async function viaAudd(token, buf, ct, ext) {
     } };
   } catch (e) { return { err: 'service' }; }
 }
+// ---------- סטטיסטיקה יומית (Abacus, אותו שירות חינמי של מונה ההורדות) ----------
+// מונים יומיים (לפי תאריך שעון ישראל): rec-<YYYYMMDD>-<metric>-<STATS_SUFFIX> במרחב carhub-shaymark.
+// הסיומת האקראית נמצאת רק במשתנה הסביבה STATS_SUFFIX (לא ב-git). בלי הסיומת לא נספר כלום.
+// "fire-and-forget": הבקשות ל-Abacus לא ממתינות ולא מעכבות את התשובה; כל כשל נבלע ואינו משפיע על הזיהוי.
+const STATS_NS = 'carhub-shaymark';
+function statsDay() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()).replace(/-/g, '');
+}
+function statsHit(metric, sfx, day) {
+  const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 5000);
+  return fetch('https://abacus.jasoncameron.dev/hit/' + STATS_NS + '/rec-' + day + '-' + metric + '-' + sfx, { signal: ctl.signal })
+    .then(r => { if (!r.ok) console.log('recognize stats http', metric, r.status); })
+    .catch(e => { console.log('recognize stats error', metric, String(e && e.name)); })
+    .finally(() => clearTimeout(to));
+}
+function statsCount(metrics) {
+  try {
+    const sfx = String(process.env.STATS_SUFFIX || '').trim();
+    if (!/^[A-Za-z0-9_-]{8,32}$/.test(sfx) || !metrics.length) return;
+    const day = statsDay();
+    const all = Promise.all(metrics.map(m => statsHit(m, sfx, day)));
+    // waitUntil של סביבת Vercel: משאיר את הפונקציה חיה עד שהמונים נשלחו, בלי לעכב את התשובה
+    const ctx = globalThis[Symbol.for('@vercel/request-context')];
+    const wu = ctx && typeof ctx.get === 'function' ? (ctx.get() || {}).waitUntil : null;
+    if (typeof wu === 'function') wu(all);
+  } catch (e) { /* ignore */ }
+}
+function statsOutcome(r) { return !r ? null : r.err ? 'error' : r.song ? 'found' : 'notfound'; }
+
 module.exports.config = { api: { bodyParser: false } };
