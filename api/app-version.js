@@ -3,10 +3,20 @@
 // intercepts /api/, so the app always gets the live file from the network (offline: the request fails and no notice is shown).
 // When a new APK is published: set "latest", add its entry at the top of "versions", and update the download page.
 const DATA = {
- "latest": "2.34",
+ "latest": "2.35",
  "apk": "/download/CarHub.apk",
  "page": "https://car-hub-il.vercel.app/download/",
  "versions": [
+  {
+   "v": "2.35",
+   "date": "2026-12-16",
+   "changes": [
+    "🌈 ויזואלייזר (ריבוע חדש): צבעים וקווים שזזים לפי המוזיקה, על כל המסך. 4 סגנונות לבחירה: עמודות, גלים, מעגל וחלקיקים. הבחירה נשמרת בטלפון.",
+    "🎵 «מוזיקה בטלפון»: הוויזואלייזר קורא את הצליל שמתנגן בטלפון (ספוטיפיי, יוטיוב מיוזיק, רדיו וכו'). 🎙️ «מיקרופון»: שומע את מה שמסביב, למשל את הרמקולים של הרכב. עוברים בין השניים בלחיצה.",
+    "צריך לאשר פעם אחת גישה למיקרופון בטלפון (אנדרואיד דורש אותה גם לקריאת המוזיקה). הוויזואלייזר רק מציג צבעים, לא מקליט ולא שומר שום דבר.",
+    "בחלק מהטלפונים אי אפשר לקרוא את הצליל שיוצא לרכב. במקרה כזה מופיעה הודעה, ומצב המיקרופון עובד."
+   ]
+  },
   {
    "v": "2.34",
    "date": "2026-12-16",
