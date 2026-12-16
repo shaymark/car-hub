@@ -1,15 +1,16 @@
-// Serves the CarHub APKs at /download/CarHub.apk (latest = 2.33) and /download/CarHub-vX.YZ.apk (2.33, 2.32, 2.31, 2.30).
+// Serves the CarHub APKs at /download/CarHub.apk (latest = 2.34) and /download/CarHub-vX.YZ.apk (2.34, 2.33, 2.32, 2.31, 2.30).
 // The Vercel connector's upload path fails on big payloads, so each APK is stored as parts under /download/_parts/
 // (not in git; 2.31+: five ~1.5 MB parts) and this function streams them back to back, byte for byte.
 // ?part=N serves one part directly (diagnostics). GET and HEAD only. The download counter is not touched here.
 const five = v => [1, 2, 3, 4, 5].map(i => '/download/_parts/' + v + '.p' + i);
 const VERSIONS = {
+  'CarHub-v2.34.apk': { parts: five('v234'), total: 7790587, sha: '16ce312e7195ed745cb6595418207b0ad65493539a00a9831cd7554578cb528c' },
   'CarHub-v2.33.apk': { parts: five('v233'), total: 7783726, sha: '044e7e278ee49a0022ee7bfecda336bbfa0da225d5914f1c4b6cc3e82fd1bf01' },
   'CarHub-v2.32.apk': { parts: five('v232'), total: 7754674, sha: 'a40c47708dbb53d1e139db1f9f07c00ce2505dd5a7678ed88aa5919768a48aed' },
   'CarHub-v2.31.apk': { parts: five('v231'), total: 7751602, sha: '9069a66c48cc348902f71d52442f84fac75ce037c710900df3e4fcfad66d4702' },
   'CarHub-v2.30.apk': { parts: ['/download/_parts/v230.p1', '/download/_parts/v230.p2'], total: 7738296, sha: '9155871fa6d2980bc94f2724b75063c67ee4de2afff6d46c40e7087a80c514b0' },
 };
-const LATEST = 'CarHub-v2.33.apk';
+const LATEST = 'CarHub-v2.34.apk';
 
 module.exports = async (req, res) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.statusCode = 405; res.setHeader('Allow', 'GET, HEAD'); res.end(); return; }
