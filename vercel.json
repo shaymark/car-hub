@@ -14,107 +14,12 @@
       "source": "/download/(.*)\\.apk",
       "headers": [
         {
-          "key": "Content-Type",
-          "value": "application/vnd.android.package-archive"
-        },
-        {
           "key": "Cache-Control",
-          "value": "public, max-age=3600"
+          "value": "public, max-age=300"
         },
         {
           "key": "X-Content-Type-Options",
           "value": "nosniff"
-        }
-      ]
-    },
-    {
-      "source": "/download/CarHub.apk",
-      "headers": [
-        {
-          "key": "Content-Type",
-          "value": "application/vnd.android.package-archive"
-        },
-        {
-          "key": "Content-Disposition",
-          "value": "attachment; filename=\"CarHub.apk\""
-        }
-      ]
-    },
-    {
-      "source": "/download/CarHub-v2.31.apk",
-      "headers": [
-        {
-          "key": "Content-Type",
-          "value": "application/vnd.android.package-archive"
-        },
-        {
-          "key": "Content-Disposition",
-          "value": "attachment; filename=\"CarHub-v2.31.apk\""
-        }
-      ]
-    },
-    {
-      "source": "/download/CarHub-v2.30.apk",
-      "headers": [
-        {
-          "key": "Content-Type",
-          "value": "application/vnd.android.package-archive"
-        },
-        {
-          "key": "Content-Disposition",
-          "value": "attachment; filename=\"CarHub-v2.30.apk\""
-        }
-      ]
-    },
-    {
-      "source": "/download/CarHub-v2.32.apk",
-      "headers": [
-        {
-          "key": "Content-Type",
-          "value": "application/vnd.android.package-archive"
-        },
-        {
-          "key": "Content-Disposition",
-          "value": "attachment; filename=\"CarHub-v2.32.apk\""
-        }
-      ]
-    },
-    {
-      "source": "/download/CarHub-v2.33.apk",
-      "headers": [
-        {
-          "key": "Content-Type",
-          "value": "application/vnd.android.package-archive"
-        },
-        {
-          "key": "Content-Disposition",
-          "value": "attachment; filename=\"CarHub-v2.33.apk\""
-        }
-      ]
-    },
-    {
-      "source": "/download/CarHub-v2.34.apk",
-      "headers": [
-        {
-          "key": "Content-Type",
-          "value": "application/vnd.android.package-archive"
-        },
-        {
-          "key": "Content-Disposition",
-          "value": "attachment; filename=\"CarHub-v2.34.apk\""
-        }
-      ]
-    },
-    {
-      "source": "/download/CarHub-v2.35.apk",
-      "headers": [
-        {
-          "key": "Content-Type",
-          "value": "application/vnd.android.package-archive"
-        },
-        {
-          "key": "Content-Disposition",
-          "value": "attachment; filename=\"CarHub-v2.35.apk\""
         }
       ]
     }
@@ -125,28 +30,8 @@
       "destination": "/api/apk?name=CarHub.apk"
     },
     {
-      "source": "/download/CarHub-v2.31.apk",
-      "destination": "/api/apk?name=CarHub-v2.31.apk"
-    },
-    {
-      "source": "/download/CarHub-v2.30.apk",
-      "destination": "/api/apk?name=CarHub-v2.30.apk"
-    },
-    {
-      "source": "/download/CarHub-v2.32.apk",
-      "destination": "/api/apk?name=CarHub-v2.32.apk"
-    },
-    {
-      "source": "/download/CarHub-v2.33.apk",
-      "destination": "/api/apk?name=CarHub-v2.33.apk"
-    },
-    {
-      "source": "/download/CarHub-v2.34.apk",
-      "destination": "/api/apk?name=CarHub-v2.34.apk"
-    },
-    {
-      "source": "/download/CarHub-v2.35.apk",
-      "destination": "/api/apk?name=CarHub-v2.35.apk"
+      "source": "/download/CarHub-:ver.apk",
+      "destination": "/api/apk?name=CarHub-:ver.apk"
     }
   ],
   "functions": {
