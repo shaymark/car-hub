@@ -1,10 +1,17 @@
 // Serves the CarHub APKs at /download/CarHub.apk (latest = 2.35) and /download/CarHub-vX.YZ.apk (2.35, 2.34, 2.33, 2.32, 2.31, 2.30).
-// The Vercel connector's upload path fails on big payloads, so each APK is stored as parts under /download/_parts/
-// (not in git; 2.31+: five ~1.5 MB parts) and this function streams them back to back, byte for byte.
-// ?part=N serves one part directly (diagnostics). GET and HEAD only. The download counter is not touched here.
+// Versions with a `release` URL redirect (302) to GitHub Releases so Git-to-Vercel deploys work without binary parts.
+// Older versions (or ?part=N / ?source=parts diagnostics) fall back to streaming parts from /download/_parts/ (not in git).
+// GET and HEAD only. The download counter is not touched here.
+const GH_RELEASE = (tag, file) =>
+  'https://github.com/shaymark/biobeat-pulse-android-auto/releases/download/' + tag + '/' + file;
 const five = v => [1, 2, 3, 4, 5].map(i => '/download/_parts/' + v + '.p' + i);
 const VERSIONS = {
-  'CarHub-v2.35.apk': { parts: five('v235'), total: 7807269, sha: 'f5d0fa0fe9422be20d6309f3c7b4832f2114020d5ab8cf24b0bbf33aae8765ed' },
+  'CarHub-v2.35.apk': {
+    release: GH_RELEASE('v2.35', 'CarHub-v2.35.apk'),
+    parts: five('v235'),
+    total: 7807269,
+    sha: 'f5d0fa0fe9422be20d6309f3c7b4832f2114020d5ab8cf24b0bbf33aae8765ed',
+  },
   'CarHub-v2.34.apk': { parts: five('v234'), total: 7790587, sha: '16ce312e7195ed745cb6595418207b0ad65493539a00a9831cd7554578cb528c' },
   'CarHub-v2.33.apk': { parts: five('v233'), total: 7783726, sha: '044e7e278ee49a0022ee7bfecda336bbfa0da225d5914f1c4b6cc3e82fd1bf01' },
   'CarHub-v2.32.apk': { parts: five('v232'), total: 7754674, sha: 'a40c47708dbb53d1e139db1f9f07c00ce2505dd5a7678ed88aa5919768a48aed' },
@@ -19,11 +26,21 @@ module.exports = async (req, res) => {
   const asked = q.get('name');
   const key = VERSIONS[asked] ? asked : LATEST;
   const name = asked === 'CarHub.apk' ? 'CarHub.apk' : key;
-  const { parts, total, sha } = VERSIONS[key];
+  const { release, parts, total, sha } = VERSIONS[key];
+  const one = q.get('part');
+  if (release && !one && q.get('source') !== 'parts') {
+    res.statusCode = 302;
+    res.setHeader('Location', release);
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.setHeader('X-APK-SHA256', sha);
+    res.setHeader('X-APK-Size', String(total));
+    res.setHeader('X-APK-Source', 'github-release');
+    res.end();
+    return;
+  }
   const proto = String(req.headers['x-forwarded-proto'] || 'https').split(',')[0].trim();
   const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
   const base = proto + '://' + host;
-  const one = q.get('part');
   const k = parseInt(one, 10);
   const list = one ? (k >= 1 && k <= parts.length ? [parts[k - 1]] : []) : parts;
   if (one && !list.length) { res.statusCode = 404; res.end(); return; }
