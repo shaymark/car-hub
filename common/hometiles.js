@@ -25,6 +25,7 @@
     { id: 'viz', ic: '🌈', name: 'ויזואלייזר' },
     { id: 'media', ic: '📀', name: 'מהטלפון' },
     { id: 'youtube', ic: '▶️', name: 'YouTube' },
+    { id: 'iptv', ic: '📺', name: 'IPTV' },
     { id: 'mirror', ic: '🪞', name: 'שיקוף מסך' },
     { id: 'spy', ic: '🕶️', name: 'גאדג\'טים של סוכן' },
     { id: 'road', ic: '🛣️', name: 'כביש ללא קצה' },
