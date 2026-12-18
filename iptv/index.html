@@ -24,6 +24,12 @@
 <main class="shell" id="shell">
   <aside class="side" id="side" aria-label="רשימת ערוצים">
     <div class="cats" id="cats" role="tablist"></div>
+    <div class="listnav" id="listNav">
+      <span class="listpos" id="listPos"></span>
+      <button class="btn addbtn hidden" type="button" id="addBtn">➕ הוסף</button>
+      <button class="btn navb" type="button" id="listUp" aria-label="גלול למעלה">▲</button>
+      <button class="btn navb" type="button" id="listDown" aria-label="גלול למטה">▼</button>
+    </div>
     <div class="chlist" id="chList"></div>
   </aside>
 
@@ -79,6 +85,47 @@
     </div>
   </section>
 </main>
+
+<div id="addModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="addTitle">
+  <div class="mbox">
+    <div class="mhead"><b id="addTitle">➕ הוספה ל«הרשימה שלי»</b><button class="btn mx" type="button" id="addClose" aria-label="סגור">✕</button></div>
+    <div class="mtabs" role="tablist">
+      <button class="mtab on" type="button" data-mtab="url">🔗 רשימה מקישור</button>
+      <button class="mtab" type="button" data-mtab="text">📋 הדבקת M3U</button>
+      <button class="mtab" type="button" data-mtab="one">📺 ערוץ בודד</button>
+    </div>
+    <div class="mbody" id="mBody">
+      <section class="mpane" data-mpane="url">
+        <label class="mlbl" for="plUrl">קישור לרשימת M3U</label>
+        <input class="minp" id="plUrl" type="url" dir="ltr" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://example.com/list.m3u">
+        <label class="mlbl" for="plName">שם לרשימה (לא חובה)</label>
+        <input class="minp" id="plName" type="text" maxlength="40" autocomplete="off" placeholder="למשל: הרשימה של אבא">
+        <button class="btn mgo" type="button" id="plImport">ייבוא הרשימה</button>
+        <div class="msaved" id="plSaved"></div>
+      </section>
+      <section class="mpane hidden" data-mpane="text">
+        <label class="mlbl" for="plText">הדבק כאן את תוכן קובץ ה־M3U</label>
+        <textarea class="minp mtxt" id="plText" dir="ltr" spellcheck="false" placeholder="#EXTM3U&#10;#EXTINF:-1,שם הערוץ&#10;https://example.com/live.m3u8"></textarea>
+        <label class="mlbl" for="plTextName">שם לרשימה (לא חובה)</label>
+        <input class="minp" id="plTextName" type="text" maxlength="40" autocomplete="off" placeholder="רשימה שהודבקה">
+        <button class="btn mgo" type="button" id="plTextImport">ייבוא מהטקסט</button>
+        <div class="mhint">אם קישור לא נטען (האתר חוסם גישה מדפדפן), אפשר להוריד את הקובץ, לפתוח אותו ולהדביק את התוכן כאן.</div>
+      </section>
+      <section class="mpane hidden" data-mpane="one">
+        <label class="mlbl" for="oneName">שם הערוץ</label>
+        <input class="minp" id="oneName" type="text" maxlength="60" autocomplete="off" placeholder="למשל: הערוץ שלי">
+        <label class="mlbl" for="oneUrl">קישור לשידור (m3u8)</label>
+        <input class="minp" id="oneUrl" type="url" dir="ltr" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://example.com/live.m3u8">
+        <label class="mlbl" for="oneDesc">תיאור (לא חובה)</label>
+        <input class="minp" id="oneDesc" type="text" maxlength="80" autocomplete="off">
+        <button class="btn mgo" type="button" id="oneAdd">הוסף ערוץ</button>
+        <div class="msaved" id="oneSaved"></div>
+      </section>
+      <div class="mmsg hidden" id="addMsg" aria-live="polite"></div>
+      <div class="mnote">🔒 הרשימות נשמרות רק במכשיר הזה (לא נשלחות לשום שרת). הכי נוח להוסיף ממסך הטלפון. אפשר להוסיף רק ערוצים ורשימות שיש לך רשות להשתמש בהם.</div>
+    </div>
+  </div>
+</div>
 
 <script src="/common/fullscreen.js"></script>
 <script src="/common/disttimer.js"></script>

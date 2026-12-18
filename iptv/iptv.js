@@ -4,7 +4,62 @@
   var LOCK_KMH = 30, UNLOCK_KMH = 25, UNLOCK_HOLD_MS = 6000, FRESH_MS = 10000;
   var SL = window.CarHubSpeedLock || { enabled: function () { return true; }, onChange: function () {} };
   var CATS = window.CARHUB_IPTV_CATEGORIES || [];
-  var CHANNELS = window.CARHUB_IPTV_CHANNELS || [];
+  var BUILTIN = window.CARHUB_IPTV_CHANNELS || [];
+  var CHANNELS = BUILTIN.slice();
+  var MINE = { id: 'mine', ic: '📋', name: 'הרשימה שלי' };
+  CATS = CATS.filter(function (c) { return c.id !== 'fav' && c.id !== 'mine'; }).concat([MINE, { id: 'fav', ic: '⭐', name: 'מועדפים' }]);
+
+  // ---------- user's own channels & playlists (localStorage only, never sent anywhere) ----------
+  var ULS = 'bb_iptv_user_v1';
+  var U = (function () {
+    try {
+      var o = JSON.parse(localStorage.getItem(ULS) || '{}');
+      return { singles: Array.isArray(o.singles) ? o.singles : [], lists: Array.isArray(o.lists) ? o.lists : [] };
+    } catch (e) { return { singles: [], lists: [] }; }
+  })();
+  function saveU() { try { localStorage.setItem(ULS, JSON.stringify(U)); return true; } catch (e) { return false; } }
+  function hashId(s) { var h = 5381; s = String(s); for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0; return h.toString(36); }
+  function customCh(name, url, desc, badge) {
+    return { id: 'u_' + hashId(url), cat: 'mine', name: name || url, desc: desc || '', badge: badge || '📋', color: '#475569', url: url, custom: true };
+  }
+  function rebuildChannels() {
+    var out = BUILTIN.slice(), seen = {};
+    U.singles.forEach(function (s) { if (s && s.url && !seen[s.url]) { seen[s.url] = 1; out.push(customCh(s.name, s.url, s.desc, '📺')); } });
+    U.lists.forEach(function (L) {
+      (L && Array.isArray(L.channels) ? L.channels : []).forEach(function (c) {
+        if (c && c.url && !seen[c.url]) { seen[c.url] = 1; var ch = customCh(c.name, c.url, c.group || L.name || '', '📋'); ch.listId = L.id; out.push(ch); }
+      });
+    });
+    CHANNELS = out;
+  }
+  rebuildChannels();
+
+  function isHttpUrl(u) { return /^https?:\/\/[^\s]+$/i.test(String(u || '').trim()); }
+  // Parse an M3U playlist: #EXTINF lines (name after the last comma outside quotes, optional group-title) + the following URL line.
+  function parseM3U(text, base) {
+    var lines = String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/);
+    var out = [], pend = null;
+    function attr(line, key) { var m = line.match(new RegExp(key + '="([^"]*)"', 'i')); return m ? m[1].trim() : ''; }
+    function nameOf(line) {
+      var q = false;
+      for (var i = 0; i < line.length; i++) { var ch = line.charAt(i); if (ch === '"') q = !q; else if (ch === ',' && !q) return line.slice(i + 1).trim(); }
+      return '';
+    }
+    for (var i = 0; i < lines.length; i++) {
+      var l = lines[i].trim();
+      if (!l) continue;
+      if (/^#EXTINF:/i.test(l)) { pend = { name: nameOf(l), group: attr(l, 'group-title') }; continue; }
+      if (l.charAt(0) === '#') continue;
+      if (!pend) continue;
+      var url = l;
+      if (!/^https?:\/\//i.test(url)) { try { url = base ? new URL(url, base).href : ''; } catch (e) { url = ''; } }
+      if (/^https?:\/\//i.test(url)) out.push({ name: pend.name || url, group: pend.group, url: url });
+      pend = null;
+    }
+    var seen = {}, dedup = [];
+    out.forEach(function (c) { if (!seen[c.url]) { seen[c.url] = 1; dedup.push(c); } });
+    return dedup;
+  }
   var $ = function (id) { return document.getElementById(id); };
   var Q = new URLSearchParams(location.search);
   var sim = Q.get('sim'); if (sim && !/^(stop|fast)$/.test(sim)) sim = 'stop';
@@ -30,7 +85,7 @@
     if (i === -1) S.favs.push(id); else S.favs.splice(i, 1);
     saveS();
     renderCats();
-    renderList();
+    renderList(true);
     syncFavBtn();
   }
   function byId(id) {
@@ -39,6 +94,7 @@
   }
   function listForCat(catId) {
     if (catId === 'fav') return CHANNELS.filter(function (c) { return isFav(c.id); });
+    if (catId === 'mine') return CHANNELS.filter(function (c) { return c.cat === 'mine'; });
     return CHANNELS.filter(function (c) { return c.cat === catId; });
   }
 
@@ -106,6 +162,7 @@
   function applyLock() {
     document.body.classList.toggle('locked', locked);
     if (locked && fsOn) setFs(false, 'lock');
+    if (locked) closeAdd();
     $('cover').classList.toggle('hidden', !(locked && cur));
     $('lockMsg').classList.toggle('hidden', !(locked && !cur));
     $('shell').classList.toggle('hidden', locked && !cur);
@@ -140,28 +197,78 @@
       var on = S.cat === c.id;
       return '<button class="catbtn' + (on ? ' on' : '') + '" type="button" role="tab" aria-selected="' + (on ? 'true' : 'false') + '" data-cat="' + esc(c.id) + '">' +
         '<span>' + c.ic + '</span><span>' + esc(c.name) + '</span>' +
-        (c.id === 'fav' && count ? '<small>(' + count + ')</small>' : '') +
+        ((c.id === 'fav' || c.id === 'mine') && count ? '<small>(' + count + ')</small>' : '') +
       '</button>';
     }).join('');
     $('cats').innerHTML = html;
   }
 
-  function renderList() {
+  function renderList(keepScroll) {
+    var L = $('chList'), top = keepScroll ? L.scrollTop : 0;
     var items = listForCat(S.cat);
+    $('addBtn').classList.toggle('hidden', S.cat !== 'mine');
     if (!items.length) {
-      $('chList').innerHTML = '<div class="emptyfav">עדיין אין ערוצים במועדפים.<br>לחץ על ☆ ליד כל ערוץ כדי לשמור אותו כאן.</div>';
-      return;
+      L.innerHTML = S.cat === 'mine'
+        ? '<div class="emptyfav">עדיין אין כאן ערוצים.<br>לחץ על «➕ הוסף» כדי להוסיף ערוץ או לייבא רשימת M3U.<br><button class="btn primary" type="button" data-openadd="1" style="margin-top:10px">➕ הוסף ערוצים או רשימה</button></div>'
+        : '<div class="emptyfav">עדיין אין ערוצים במועדפים.<br>לחץ על ☆ ליד כל ערוץ כדי לשמור אותו כאן.</div>';
+    } else {
+      L.innerHTML = items.map(function (ch) {
+        var isNow = cur && cur.id === ch.id;
+        var fav = isFav(ch.id);
+        var del = (S.cat === 'mine' && ch.custom && !ch.listId) ? '<button class="chdel" type="button" data-delch="' + esc(ch.id) + '" aria-label="מחק ערוץ">🗑️</button>' : '';
+        return '<div class="chitem' + (isNow ? ' now' : '') + '" role="button" tabindex="0" data-ch="' + esc(ch.id) + '">' +
+          '<div class="chbadge" style="background:' + esc(ch.color || '#2563eb') + '">' + esc(ch.badge || 'TV') + '</div>' +
+          '<div class="chinfo"><b>' + esc(ch.name) + '</b><span>' + esc(ch.desc || '') + '</span></div>' +
+          '<button class="chstar' + (fav ? ' on' : '') + '" type="button" data-fav="' + esc(ch.id) + '" aria-label="מועדף">' + (fav ? '★' : '☆') + '</button>' +
+          del +
+        '</div>';
+      }).join('');
     }
-    $('chList').innerHTML = items.map(function (ch) {
-      var isNow = cur && cur.id === ch.id;
-      var fav = isFav(ch.id);
-      return '<div class="chitem' + (isNow ? ' now' : '') + '" role="button" tabindex="0" data-ch="' + esc(ch.id) + '">' +
-        '<div class="chbadge" style="background:' + esc(ch.color || '#2563eb') + '">' + esc(ch.badge || 'TV') + '</div>' +
-        '<div class="chinfo"><b>' + esc(ch.name) + '</b><span>' + esc(ch.desc || '') + '</span></div>' +
-        '<button class="chstar' + (fav ? ' on' : '') + '" type="button" data-fav="' + esc(ch.id) + '" aria-label="מועדף">' + (fav ? '★' : '☆') + '</button>' +
-      '</div>';
-    }).join('');
+    L.scrollTop = top;
+    syncListNav();
   }
+
+  // ---------- list scrolling helpers ----------
+  function syncListNav() {
+    var L = $('chList'), items = L.querySelectorAll('.chitem');
+    var canScroll = L.scrollHeight > L.clientHeight + 2;
+    $('listUp').disabled = !canScroll || L.scrollTop <= 1;
+    $('listDown').disabled = !canScroll || L.scrollTop + L.clientHeight >= L.scrollHeight - 1;
+    var total = items.length, txt = '';
+    if (total) {
+      var lr = L.getBoundingClientRect(), first = 0, last = 0;
+      for (var i = 0; i < items.length; i++) {
+        var r = items[i].getBoundingClientRect();
+        if (r.bottom > lr.top + 4 && r.top < lr.bottom - 4) { if (!first) first = i + 1; last = i + 1; }
+      }
+      txt = total + ' ערוצים' + (canScroll && first ? ' · מוצגים ' + first + '–' + last : '');
+    }
+    if ($('listPos').textContent !== txt) $('listPos').textContent = txt;
+  }
+  function pageList(dir) {
+    var L = $('chList');
+    L.scrollBy({ top: dir * Math.max(80, L.clientHeight * 0.8), behavior: 'smooth' });
+    setTimeout(syncListNav, 350);
+  }
+  $('chList').addEventListener('scroll', syncListNav, { passive: true });
+  window.addEventListener('resize', syncListNav);
+  $('listUp').addEventListener('click', function () { pageList(-1); });
+  $('listDown').addEventListener('click', function () { pageList(1); });
+
+  // Car screen: Android Auto reports drags without a finger position, so the app replays every drag from the
+  // screen centre (over the video here). A page that defines AAInput.steer gets the raw drag deltas instead,
+  // and we scroll the channel list (or the add panel) with them.
+  window.AAInput = {
+    steer: function (dx, dy) {
+      dy = +dy || 0;
+      var m = $('addModal');
+      if (m && !m.classList.contains('hidden')) { $('mBody').scrollTop -= dy; return; }
+      if (locked) return;
+      $('chList').scrollTop -= dy;
+      syncListNav();
+    },
+    end: function () {}
+  };
 
   function syncFavBtn() {
     var btn = $('favBtn');
@@ -211,7 +318,7 @@
     $('nowPill').classList.remove('hidden');
     $('fsName').textContent = '🔴 ' + ch.name;
     syncFavBtn();
-    renderList();
+    renderList(true);
     applyLock();
     showState('loading', 'טוען את ' + ch.name + '…');
     startStream(ch);
@@ -320,6 +427,9 @@
     renderList();
   });
   $('chList').addEventListener('click', function (e) {
+    if (e.target.closest('[data-openadd]')) { openAdd(); return; }
+    var del = e.target.closest('[data-delch]');
+    if (del) { e.stopPropagation(); deleteSingle(del.getAttribute('data-delch')); return; }
     var star = e.target.closest('[data-fav]');
     if (star) { e.stopPropagation(); toggleFav(star.getAttribute('data-fav')); return; }
     var row = e.target.closest('[data-ch]');
@@ -357,6 +467,146 @@
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && fsOn) setFs(false);
   });
+
+  // ---------- add / manage panel ----------
+  var addOpen = false, mtab = 'url';
+  function msg(text, kind) {
+    var m = $('addMsg');
+    m.textContent = text || '';
+    m.className = 'mmsg' + (kind ? ' ' + kind : '') + (text ? '' : ' hidden');
+  }
+  function setTab(t) {
+    mtab = t;
+    Array.prototype.forEach.call(document.querySelectorAll('.mtab'), function (b) { b.classList.toggle('on', b.getAttribute('data-mtab') === t); });
+    Array.prototype.forEach.call(document.querySelectorAll('.mpane'), function (p) { p.classList.toggle('hidden', p.getAttribute('data-mpane') !== t); });
+  }
+  function renderSaved() {
+    var h = '';
+    if (U.lists.length) {
+      h += '<div class="mlbl">רשימות שמורות</div>' + U.lists.map(function (L) {
+        return '<div class="srow" data-list="' + esc(L.id) + '"><div class="sinfo"><b>📋 ' + esc(L.name) + '</b><span>' + (L.channels ? L.channels.length : 0) + ' ערוצים' + (L.url ? ' · ' + esc(L.url) : ' · הודבק כטקסט') + '</span></div>' +
+          (L.url ? '<button class="btn" type="button" data-refresh="' + esc(L.id) + '">↻ רענן</button>' : '') +
+          '<button class="btn" type="button" data-dellist="' + esc(L.id) + '">🗑️ מחק רשימה</button></div>';
+      }).join('');
+    }
+    $('plSaved').innerHTML = h;
+    $('oneSaved').innerHTML = U.singles.length ? '<div class="mlbl">ערוצים שהוספת</div>' + U.singles.map(function (s) {
+      return '<div class="srow"><div class="sinfo"><b>📺 ' + esc(s.name) + '</b><span>' + esc(s.url) + '</span></div><button class="btn" type="button" data-delurl="' + esc(s.url) + '">🗑️ מחק</button></div>';
+    }).join('') : '';
+  }
+  function afterUserChange() {
+    rebuildChannels();
+    if (cur && !byId(cur.id)) { cur = null; destroyHls(); try { vid.pause(); vid.removeAttribute('src'); vid.load(); } catch (e) {} showState('idle'); $('nowPill').classList.add('hidden'); $('wTitle').textContent = 'לא נבחר ערוץ'; $('wDesc').textContent = 'בחר קטגוריה וערוץ מהרשימה'; }
+    renderCats(); renderList(true); syncFavBtn(); syncResumeBtn(); renderSaved();
+  }
+  function openAdd() {
+    if (locked) return;
+    addOpen = true;
+    msg('');
+    renderSaved();
+    $('addModal').classList.remove('hidden');
+  }
+  function closeAdd() {
+    if (!addOpen) return;
+    addOpen = false;
+    $('addModal').classList.add('hidden');
+  }
+  function newListId() { return 'l_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+  function showMine() { S.cat = 'mine'; saveS(); }
+
+  function importUrl() {
+    var url = $('plUrl').value.trim();
+    if (!isHttpUrl(url)) { msg('צריך להזין קישור שמתחיל ב־http:// או https://', 'bad'); return; }
+    var btn = $('plImport'); btn.disabled = true;
+    msg('טוען את הרשימה…');
+    fetch(url, { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.text().then(function (t) { return { t: t, final: r.url || url }; });
+    }).then(function (res) {
+      var chans = parseM3U(res.t, res.final);
+      if (!chans.length) { msg('לא נמצאו ערוצים ברשימה הזו. ודא שזה קובץ M3U עם שורות #EXTINF.', 'bad'); return; }
+      var name = $('plName').value.trim();
+      if (!name) { try { name = new URL(url).hostname; } catch (e) { name = 'רשימה מיובאת'; } }
+      var existing = null;
+      U.lists.forEach(function (L) { if (L.url === url) existing = L; });
+      if (existing) { existing.channels = chans; existing.name = $('plName').value.trim() || existing.name; }
+      else U.lists.push({ id: newListId(), name: name, url: url, channels: chans });
+      if (!saveU()) { msg('אין מספיק מקום לשמירה במכשיר. נסה רשימה קטנה יותר.', 'bad'); return; }
+      $('plUrl').value = ''; $('plName').value = '';
+      showMine(); afterUserChange();
+      msg('נוספו ' + chans.length + ' ערוצים מהרשימה «' + name + '»', 'good');
+    }).catch(function (e) {
+      msg('לא הצלחתי לטעון את הקישור (' + (e && e.message ? e.message : 'שגיאת רשת') + '). ייתכן שהאתר חוסם גישה מדפדפן – אפשר להדביק את תוכן הרשימה בלשונית «📋 הדבקת M3U».', 'bad');
+    }).then(function () { btn.disabled = false; });
+  }
+  function importText() {
+    var t = $('plText').value;
+    var chans = parseM3U(t, '');
+    if (!chans.length) { msg('לא נמצאו ערוצים בטקסט. צריך פורמט M3U: שורת #EXTINF עם שם הערוץ, ומתחתיה קישור.', 'bad'); return; }
+    var name = $('plTextName').value.trim() || 'רשימה שהודבקה';
+    U.lists.push({ id: newListId(), name: name, url: '', channels: chans });
+    if (!saveU()) { U.lists.pop(); msg('אין מספיק מקום לשמירה במכשיר. נסה רשימה קטנה יותר.', 'bad'); return; }
+    $('plText').value = ''; $('plTextName').value = '';
+    showMine(); afterUserChange();
+    msg('נוספו ' + chans.length + ' ערוצים מהרשימה «' + name + '»', 'good');
+  }
+  function addOne() {
+    var name = $('oneName').value.trim(), url = $('oneUrl').value.trim(), desc = $('oneDesc').value.trim();
+    if (!isHttpUrl(url)) { msg('צריך להזין קישור שידור שמתחיל ב־http:// או https://', 'bad'); return; }
+    if (!name) name = 'ערוץ שלי';
+    var dup = U.singles.some(function (s) { return s.url === url; }) || BUILTIN.some(function (c) { return c.url === url; });
+    if (dup) { msg('הערוץ הזה כבר קיים ברשימה', 'bad'); return; }
+    U.singles.push({ name: name, url: url, desc: desc });
+    if (!saveU()) { U.singles.pop(); msg('אין מספיק מקום לשמירה במכשיר', 'bad'); return; }
+    $('oneName').value = ''; $('oneUrl').value = ''; $('oneDesc').value = '';
+    showMine(); afterUserChange();
+    msg('הערוץ «' + name + '» נוסף ל«הרשימה שלי»', 'good');
+  }
+  function deleteSingle(id) {
+    var ch = byId(id);
+    if (!ch || !ch.custom || ch.listId) return;
+    U.singles = U.singles.filter(function (s) { return s.url !== ch.url; });
+    S.favs = S.favs.filter(function (f) { return f !== id; });
+    saveU(); saveS(); afterUserChange();
+  }
+  function refreshList(id) {
+    var L = null; U.lists.forEach(function (x) { if (x.id === id) L = x; });
+    if (!L || !L.url) return;
+    msg('מרענן את «' + L.name + '»…');
+    fetch(L.url, { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.text().then(function (t) { return { t: t, final: r.url || L.url }; });
+    }).then(function (res) {
+      var chans = parseM3U(res.t, res.final);
+      if (!chans.length) { msg('הרענון לא החזיר ערוצים – הרשימה הקודמת נשמרה', 'bad'); return; }
+      L.channels = chans; saveU(); afterUserChange();
+      msg('«' + L.name + '» רועננה: ' + chans.length + ' ערוצים', 'good');
+    }).catch(function (e) { msg('הרענון נכשל (' + (e && e.message ? e.message : 'שגיאת רשת') + ') – הרשימה הקודמת נשמרה', 'bad'); });
+  }
+  function deleteList(id) {
+    var L = null; U.lists.forEach(function (x) { if (x.id === id) L = x; });
+    if (!L) return;
+    U.lists = U.lists.filter(function (x) { return x.id !== id; });
+    saveU(); afterUserChange();
+    S.favs = S.favs.filter(function (f) { return !!byId(f); }); saveS();
+    renderCats(); renderList(true);
+    msg('הרשימה «' + L.name + '» נמחקה', 'good');
+  }
+
+  $('addBtn').addEventListener('click', openAdd);
+  $('addClose').addEventListener('click', closeAdd);
+  $('addModal').addEventListener('click', function (e) {
+    if (e.target === $('addModal')) { closeAdd(); return; }
+    var tb = e.target.closest('[data-mtab]'); if (tb) { setTab(tb.getAttribute('data-mtab')); msg(''); return; }
+    var rf = e.target.closest('[data-refresh]'); if (rf) { refreshList(rf.getAttribute('data-refresh')); return; }
+    var dl = e.target.closest('[data-dellist]'); if (dl) { deleteList(dl.getAttribute('data-dellist')); return; }
+    var du = e.target.closest('[data-delurl]');
+    if (du) { var u = du.getAttribute('data-delurl'); U.singles = U.singles.filter(function (s) { return s.url !== u; }); saveU(); afterUserChange(); msg('הערוץ נמחק', 'good'); }
+  });
+  $('plImport').addEventListener('click', importUrl);
+  $('plTextImport').addEventListener('click', importText);
+  $('oneAdd').addEventListener('click', addOne);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && addOpen) closeAdd(); });
 
   // ---------- init ----------
   if (!CATS.some(function (c) { return c.id === S.cat; })) S.cat = 'israel';

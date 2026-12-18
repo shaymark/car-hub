@@ -1,5 +1,5 @@
 /* Car Hub – מסך IPTV: רספונסיבי למסך רכב (800x480+), מסך רחב וטלפון */
-html.iptv,body.iptv{height:100%;overflow:hidden;background:#090d16;color:#e8ecf3}
+html.iptv,body.iptv{height:100%;height:100dvh;overflow:hidden;background:#090d16;color:#e8ecf3}
 .hidden{display:none!important}
 
 body.iptv .top{height:11.5vh;min-height:48px;max-height:76px;padding:0 2vw;gap:1.4vw;background:#0d1322;border-bottom:1px solid #1e293b}
@@ -21,20 +21,57 @@ body.iptv .top .ttl{font-size:clamp(17px,4vh,28px);font-weight:900;white-space:n
 .lockmsg span{font-size:clamp(14px,3vh,22px);opacity:.78;line-height:1.35}
 
 /* Main two-pane shell */
-.shell{display:grid;grid-template-columns:minmax(250px,36%) 1fr;height:calc(100vh - clamp(48px,11.5vh,76px));overflow:hidden}
+.shell{display:grid;grid-template-columns:minmax(250px,36%) 1fr;height:calc(100vh - clamp(48px,11.5vh,76px));height:calc(100dvh - clamp(48px,11.5vh,76px));overflow:hidden}
 body.locked .side{display:none!important}
 body.locked .shell{grid-template-columns:1fr}
 body.locked .bar .ctl .fsb{display:none}
 
 /* Sidebar: categories + channel list */
-.side{display:flex;flex-direction:column;min-width:0;min-height:0;background:#0d1322;border-inline-end:1px solid #1e293b}
+.side{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;background:#0d1322;border-inline-end:1px solid #1e293b}
 .cats{display:flex;flex-wrap:wrap;gap:6px;padding:8px 8px 6px;flex:0 0 auto;border-bottom:1px solid #1a2338}
 .cats::-webkit-scrollbar{display:none}
 .catbtn{flex:0 0 auto;border:1px solid #26334d;background:#151e31;color:#cbd5e1;border-radius:999px;padding:6px 10px;font-size:clamp(12px,2.2vh,15px);font-weight:800;cursor:pointer;display:flex;align-items:center;gap:5px;white-space:nowrap}
 .catbtn.on{background:linear-gradient(135deg,#0ea5e9,#2563eb);border-color:#38bdf8;color:#fff;box-shadow:0 4px 14px rgba(14,165,233,.3)}
 .catbtn:active{transform:scale(.96)}
 
-.chlist{flex:1 1 auto;overflow-y:auto;overflow-x:hidden;padding:8px 10px 14px;display:flex;flex-direction:column;gap:8px;-webkit-overflow-scrolling:touch}
+.chlist{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;padding:8px 10px 28px;display:flex;flex-direction:column;gap:8px;-webkit-overflow-scrolling:touch;touch-action:pan-y;overscroll-behavior:contain;scroll-padding-bottom:28px}
+/* scroll helper row: position + ▲ ▼ (car drags start at screen centre, over the video, so buttons guarantee reaching every channel) */
+.listnav{display:flex;align-items:center;gap:6px;flex:0 0 auto;padding:6px 8px;border-bottom:1px solid #1a2338}
+.listpos{flex:1 1 auto;min-width:0;font-size:clamp(11px,2.1vh,14px);font-weight:800;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.listnav .btn{min-height:38px;padding:4px 12px;font-size:clamp(14px,2.6vh,18px);border-radius:10px;background:#1a253d}
+.listnav .btn.navb{min-width:46px}
+.listnav .btn.addbtn{background:linear-gradient(135deg,#0ea5e9,#2563eb);white-space:nowrap}
+.listnav .btn:disabled{opacity:.35}
+.chitem .chdel{flex:0 0 auto;width:38px;height:38px;border-radius:10px;border:0;background:transparent;font-size:18px;cursor:pointer}
+/* add / manage panel */
+.modal{position:fixed;inset:0;z-index:50;background:rgba(3,6,12,.78);display:flex;align-items:center;justify-content:center;padding:10px}
+.mbox{width:min(96vw,720px);max-height:96vh;max-height:96dvh;display:flex;flex-direction:column;background:#0d1322;border:1px solid #26437a;border-radius:18px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.mhead{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #1a2338;flex:0 0 auto}
+.mhead b{flex:1 1 auto;font-size:clamp(16px,3.2vh,22px);font-weight:900}
+.mhead .mx{min-height:40px;min-width:46px;padding:4px 12px;font-size:20px;border-radius:10px}
+.mtabs{display:flex;gap:6px;padding:8px 12px;flex:0 0 auto;flex-wrap:wrap}
+.mtab{flex:1 1 auto;border:1px solid #26334d;background:#151e31;color:#cbd5e1;border-radius:12px;padding:8px 10px;font-size:clamp(13px,2.5vh,17px);font-weight:800;cursor:pointer;min-height:42px}
+.mtab.on{background:linear-gradient(135deg,#0ea5e9,#2563eb);border-color:#38bdf8;color:#fff}
+.mbody{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:4px 14px 14px;display:flex;flex-direction:column;gap:8px}
+.mpane{display:flex;flex-direction:column;gap:6px}
+.mlbl{font-size:clamp(12px,2.3vh,15px);font-weight:800;opacity:.8;margin-top:4px}
+.minp{width:100%;background:#0a0f1c;color:#e8ecf3;border:1px solid #26334d;border-radius:12px;padding:10px 12px;font-size:16px;min-height:44px;user-select:text;-webkit-user-select:text}
+.minp:focus{outline:none;border-color:#38bdf8}
+.mtxt{min-height:110px;resize:vertical;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+.mgo{margin-top:6px;background:linear-gradient(135deg,#0ea5e9,#2563eb);min-height:46px;font-size:clamp(14px,2.8vh,18px);border-radius:12px}
+.mgo:disabled{opacity:.5}
+.mhint,.mnote{font-size:clamp(11px,2.1vh,14px);opacity:.75;line-height:1.4}
+.mnote{border-top:1px solid #1a2338;padding-top:8px;margin-top:4px}
+.mmsg{padding:9px 12px;border-radius:12px;font-weight:800;font-size:clamp(13px,2.4vh,16px);background:#13203a;border:1px solid #26437a}
+.mmsg.bad{background:#3a1414;border-color:#7f1d1d;color:#fecaca}
+.mmsg.good{background:#0f2e1d;border-color:#166534;color:#bbf7d0}
+.msaved{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.srow{display:flex;align-items:center;gap:6px;padding:8px 10px;border-radius:12px;background:#141c2e;border:1px solid #1f2b44}
+.srow .sinfo{flex:1 1 auto;min-width:0;display:flex;flex-direction:column}
+.srow .sinfo b{font-size:clamp(13px,2.5vh,16px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.srow .sinfo span{font-size:clamp(11px,2vh,13px);opacity:.7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:ltr;text-align:end}
+.srow .btn{min-height:38px;padding:4px 10px;font-size:clamp(12px,2.3vh,15px);border-radius:10px;white-space:nowrap}
+body.locked .modal{display:none!important}
 .chlist::-webkit-scrollbar{width:5px}
 .chlist::-webkit-scrollbar-thumb{background:#26334d;border-radius:999px}
 
@@ -78,7 +115,7 @@ body.locked .bar .ctl .fsb{display:none}
 .ctl .btn.star-on{color:#facc15}
 
 /* Fullscreen mode (in-page + CarHubFS) */
-body.fs .top,body.fs .side,body.fs .bar,body.fs #offNote,body.fs #lockMsg{display:none!important}
+body.fs .top,body.fs .side,body.fs .bar,body.fs .modal,body.fs #offNote,body.fs #lockMsg{display:none!important}
 body.fs .shell{display:block;height:100vh}
 body.fs .stage{height:100vh;padding:0;gap:0}
 body.fs .pbox{border-radius:0;border:0;height:100vh}
@@ -111,4 +148,9 @@ body.fs .pbox{border-radius:0;border:0;height:100vh}
   .ctl{width:100%;justify-content:space-between}
   .ctl .btn{flex:1 1 auto;min-height:40px;padding:6px 6px}
   .ctl .btn.fsb{flex:1.4 1 auto}
+}
+
+@media (max-height:520px) and (orientation:landscape){
+  .listnav{padding:4px 6px}
+  .listnav .btn{min-height:34px}
 }
