@@ -3,10 +3,19 @@
 // intercepts /api/, so the app always gets the live file from the network (offline: the request fails and no notice is shown).
 // When a new APK is published: set "latest", add its entry at the top of "versions", and update the download page.
 const DATA = {
- "latest": "2.41",
+ "latest": "2.42",
  "apk": "/download/CarHub.apk",
  "page": "https://car-hub-il.vercel.app/download/",
  "versions": [
+  {
+   "v": "2.42",
+   "date": "2026-12-18",
+   "changes": [
+    "🖥️ מסך מלא בחצי מסך – בלי רווח בצד ימין: ב־Coolwalk חצי־מסך, בכניסה למסך מלא התצוגה כבר לא נחתכת בצד ימין (נשארת על כל החצי של האפליקציה כמו במסך לא מלא), והכפתורים הצפים עדיין זזים הצידה.",
+    "🪞 שיקוף מסך – כל המסך מוצג בלי חיתוך: תוקנה בעיית הפריסה שחתכה חלק ממסך הטלפון המשוקף במסך מלא ולא מלא (וחזרה לפרופורציה מלאה גם אחרי סיבובים ובמצב סנכרון קול).",
+    "לא נדרשת הרשאה חדשה."
+   ]
+  },
   {
    "v": "2.41",
    "date": "2026-12-18",
