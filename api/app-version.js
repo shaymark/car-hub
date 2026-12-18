@@ -3,10 +3,18 @@
 // intercepts /api/, so the app always gets the live file from the network (offline: the request fails and no notice is shown).
 // When a new APK is published: set "latest", add its entry at the top of "versions", and update the download page.
 const DATA = {
- "latest": "2.39",
+ "latest": "2.40",
  "apk": "/download/CarHub.apk",
  "page": "https://car-hub-il.vercel.app/download/",
  "versions": [
+  {
+   "v": "2.40",
+   "date": "2026-12-18",
+   "changes": [
+    "🖥️ מסך מלא בלי הסתרה של הכפתורים: במסך מלא ב־Android Auto, הכפתורים הצפים של CarHub (למשל כפתורי הערוצים ב־IPTV, «מילוי» בשיקוף המסך והסרגל העליון בוויזואלייזר) זזים הצידה ולא מוסתרים יותר מאחורי הכפתורים הצפים של Android Auto, כמו כפתור היציאה ממסך מלא. הווידאו, השיקוף והוויזואלייזר עצמם נשארים על כל המסך.",
+    "לא נדרשת הרשאה חדשה."
+   ]
+  },
   {
    "v": "2.39",
    "date": "2026-12-18",
