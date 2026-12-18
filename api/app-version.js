@@ -3,10 +3,19 @@
 // intercepts /api/, so the app always gets the live file from the network (offline: the request fails and no notice is shown).
 // When a new APK is published: set "latest", add its entry at the top of "versions", and update the download page.
 const DATA = {
- "latest": "2.40",
+ "latest": "2.41",
  "apk": "/download/CarHub.apk",
  "page": "https://car-hub-il.vercel.app/download/",
  "versions": [
+  {
+   "v": "2.41",
+   "date": "2026-12-18",
+   "changes": [
+    "🪞 שיקוף מסך – התמונה כבר לא קטנה בסיבובים: כשמסובבים את הטלפון לרוחב ולאורך שוב ושוב בזמן שיקוף המסך, התמונה ברכב כבר לא הולכת וקטנה. גודל הצילום מחושב עכשיו תמיד מחדש לפי גודל המסך האמיתי של הטלפון והכיוון הנוכחי שלו.",
+    "🖥️ מסך מלא בחצי מסך: כשהפריסה של Android Auto היא חצי מסך וכפתורי המערכת נמצאים בצד ימין, במסך מלא כל התצוגה כבר לא מוקטנת מצד ימין ולא זזה. התצוגה נשארת על כל השטח, והכפתורים הצפים של CarHub עדיין זזים הצידה כדי לא להיות מוסתרים.",
+    "לא נדרשת הרשאה חדשה."
+   ]
+  },
   {
    "v": "2.40",
    "date": "2026-12-18",
