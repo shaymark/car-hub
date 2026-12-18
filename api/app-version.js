@@ -3,10 +3,19 @@
 // intercepts /api/, so the app always gets the live file from the network (offline: the request fails and no notice is shown).
 // When a new APK is published: set "latest", add its entry at the top of "versions", and update the download page.
 const DATA = {
- "latest": "2.38",
+ "latest": "2.39",
  "apk": "/download/CarHub.apk",
  "page": "https://car-hub-il.vercel.app/download/",
  "versions": [
+  {
+   "v": "2.39",
+   "date": "2026-12-18",
+   "changes": [
+    "⬅️ כפתור «חזרה» במסך מלא – לפי בחירה: בהגדרות נוסף מתג «⬅️ כפתור «חזרה» במסך מלא». כשהוא מופעל, «חזרה» מופיע גם במסך מלא בסרגל הצדדי ליד כפתור הגרירה, ולחיצה עליו חוזרת לעמוד הקודם בלי לצאת ממסך מלא. כבוי כברירת מחדל.",
+    "🗑️ YouTube: כפתורי «נקה» ל«נצפו לאחרונה» ול«חיפושים אחרונים».",
+    "לא נדרשת הרשאה חדשה."
+   ]
+  },
   {
    "v": "2.38",
    "date": "2026-12-18",
