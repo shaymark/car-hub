@@ -1,5 +1,5 @@
 // Serves CarHub APK downloads by redirecting (302) to GitHub Releases.
-// Any request to /download/CarHub.apk, /download/CarHub-v2.35.apk (or older/unknown names)
+// Any request to /download/CarHub.apk, /download/CarHub-v2.36.apk (or older/unknown names)
 // redirects to the matching GitHub Release asset (falling back to LATEST) so Git-to-Vercel
 // deploys work cleanly with zero binary files or _parts in the repository.
 // GET and HEAD only. The download counter is not touched here.
@@ -7,13 +7,18 @@ const GH_RELEASE = (tag, file) =>
   'https://github.com/shaymark/biobeat-pulse-android-auto/releases/download/' + tag + '/' + file;
 
 const RELEASES = {
+  'CarHub-v2.36.apk': {
+    release: GH_RELEASE('v2.36', 'CarHub-v2.36.apk'),
+    total: 7998604,
+    sha: '3e1bf2ab81dc5ee3beee63362e81711c9e9067d5edcba19f52f45a4d8b42f523',
+  },
   'CarHub-v2.35.apk': {
     release: GH_RELEASE('v2.35', 'CarHub-v2.35.apk'),
     total: 7807269,
     sha: 'f5d0fa0fe9422be20d6309f3c7b4832f2114020d5ab8cf24b0bbf33aae8765ed',
   },
 };
-const LATEST = 'CarHub-v2.35.apk';
+const LATEST = 'CarHub-v2.36.apk';
 
 module.exports = async (req, res) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') {

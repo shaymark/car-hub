@@ -315,4 +315,46 @@
 
   render(); syncClr();
   window.CarHubBrowser = { normalize: normalize, bookmarks: function () { return bm.slice(); }, history: function () { return hist.slice(); } };
+
+  // ---------- 2.36: «🛡️ חוסם פרסומות» toggle pill ----------
+  (function () {
+    var btn = $('abBtn'); if (!btn) return;
+    var B = window.AACar;
+    var hasNative = !!(B && typeof B.adBlockEnabled === 'function' && typeof B.setAdBlockEnabled === 'function');
+    function getCount() {
+      if (!hasNative || typeof B.adBlockCount !== 'function') return 0;
+      try { return Number(B.adBlockCount()) || 0; } catch (e) { return 0; }
+    }
+    function paint() {
+      if (!hasNative) {
+        btn.className = 'abpill na';
+        btn.setAttribute('aria-checked', 'false');
+        btn.textContent = '🛡️ 2.36+';
+        btn.title = 'חוסם פרסומות מובנה דורש Car Hub גרסה 2.36 ומעלה';
+        return;
+      }
+      var on = false;
+      try { on = !!B.adBlockEnabled(); } catch (e) {}
+      var cnt = getCount();
+      btn.className = 'abpill ' + (on ? 'on' : 'off');
+      btn.setAttribute('aria-checked', on ? 'true' : 'false');
+      btn.textContent = on
+        ? (cnt > 0 ? '🛡️ חוסם: פעיל (' + cnt + ')' : '🛡️ חוסם: פעיל')
+        : '🛡️ חוסם: כבוי';
+      btn.title = on ? 'לחץ לכיבוי חוסם הפרסומות' : 'לחץ להפעלת חוסם הפרסומות';
+    }
+    btn.addEventListener('click', function () {
+      if (!hasNative) {
+        showMsg('חוסם הפרסומות המובנה דורש Car Hub גרסה 2.36 ומעלה (להורדה מדף ההורדות)', false);
+        return;
+      }
+      var cur = false;
+      try { cur = !!B.adBlockEnabled(); } catch (e) {}
+      try { B.setAdBlockEnabled(!cur); } catch (e) {}
+      paint();
+      showMsg(!cur ? '🛡️ חוסם הפרסומות הופעל' : '🛡️ חוסם הפרסומות כובה', true);
+    });
+    paint();
+    if (hasNative) setInterval(paint, 3000);
+  })();
 })();

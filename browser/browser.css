@@ -110,3 +110,9 @@ body.browser .top .ttl{font-size:clamp(17px,4vh,28px);font-weight:900;white-spac
 }
 /* short car screens */
 @media (max-height:420px){ .hint{display:none} }
+
+.abpill{border:1px solid #2b3b5c;background:#1c2433;color:#cbd5e1;padding:.8vh 1.6vh;min-height:max(6.2vh,34px);border-radius:999px;font-size:clamp(11px,2.3vh,16px);font-weight:800;white-space:nowrap;flex:0 0 auto;cursor:pointer}
+.abpill.on{background:#123524;border-color:#22c55e;color:#86efac}
+.abpill.off{background:#3a1d1d;border-color:#ef4444;color:#fecaca}
+.abpill.na{opacity:.7;cursor:default}
+@media (max-width:520px){body.browser .top{gap:6px;padding:0 8px}.abpill,.chip{padding:5px 9px;font-size:11px}}

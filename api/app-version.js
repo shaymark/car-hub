@@ -3,10 +3,19 @@
 // intercepts /api/, so the app always gets the live file from the network (offline: the request fails and no notice is shown).
 // When a new APK is published: set "latest", add its entry at the top of "versions", and update the download page.
 const DATA = {
- "latest": "2.35",
+ "latest": "2.36",
  "apk": "/download/CarHub.apk",
  "page": "https://car-hub-il.vercel.app/download/",
  "versions": [
+  {
+   "v": "2.36",
+   "date": "2026-12-18",
+   "changes": [
+    "🛡️ חוסם פרסומות מובנה (בסגנון Brave): חוסם פרסומות, רשתות מעקב (כולל רשתות ישראליות), פופאפים אוטומטיים וקופסאות פרסום באתרים שנפתחים בדפדפן, עם מתג הפעלה/כיבוי ומונה חסימות ב־«⚙️ הגדרות» וב־«🌐 דפדפן» (פעיל כברירת מחדל).",
+    "🌐 שיפורים בדפדפן המובנה: קישורים שנפתחים בחלון חדש (target=\"_blank\") נפתחים עכשיו בתוך אותו חלון במקום להיחסם, ונוספו גם הריבועים «🌐 דפדפן» ו־«📺 IPTV» (כולל «הרשימה שלי») ותיקון כיוון המקלדת בעברית.",
+    "לא נדרשת הרשאה חדשה."
+   ]
+  },
   {
    "v": "2.35",
    "date": "2026-12-16",
