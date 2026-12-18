@@ -24,6 +24,15 @@
     { id: 'hidabroot', cat: 'israel', name: 'הידברות', desc: 'יהדות, הרצאות ותוכן משפחתי', badge: '97', color: '#047857', url: 'https://cdn.cybercdn.live/HidabrootIL/Live97/playlist.m3u8' },
     { id: 'comedy_il', cat: 'israel', name: 'ערוץ הקומדיה', desc: 'מערכונים, סטנדאפ ובידור', badge: '😂', color: '#d97706', url: 'https://d15ds134q59udk.cloudfront.net/out/v1/fbba879221d045598540ee783b140fe2/index.m3u8' },
     { id: 'shelanu', cat: 'israel', name: 'שלנו TV', desc: 'טלוויזיה ישראלית לתפוצות', badge: 'TV', color: '#0ea5e9', url: 'https://1247634592.rsc.cdn77.org/1247634592/playlist.m3u8' },
+    { id: 'i24_ar', cat: 'israel', name: 'i24NEWS בערבית', desc: 'שידורי חדשות 24/7 בערבית', badge: 'i24', color: '#2563eb', url: 'https://hlspackager.akamaized.net/live/DB/i24_ARABIC/HLS/i24_ARABIC.m3u8' },
+    { id: 'i24_fr', cat: 'israel', name: 'i24NEWS בצרפתית', desc: 'שידורי חדשות 24/7 בצרפתית', badge: 'i24', color: '#1d4ed8', url: 'https://i24newsfrench-cdn.encoders.immergo.tv/master.m3u8' },
+    { id: 'hala', cat: 'israel', name: 'הלא TV', desc: 'ערוץ של פאנט – לא משדר 24/7', badge: 'הלא', color: '#0f766e', url: 'https://stream.panet.com/edge/halaTV/playlist.m3u8' },
+    { id: 'reality_il', cat: 'israel', name: 'ערוץ הריאליטי', desc: 'תוכניות ריאליטי ישראליות', badge: '📺', color: '#be123c', url: 'https://d2dffl3588mvfk.cloudfront.net/out/v1/d8e15050ca4148aab0ee387a5e2eb46b/index_1.m3u8' },
+    { id: 'vacation_il', cat: 'israel', name: 'ערוץ החופשות', desc: 'תיירות, נופש וחופשות', badge: '🏖️', color: '#0891b2', url: 'https://d1yd8hohnldm33.cloudfront.net/out/v1/19dee23c2cc24f689bd4e1288661ee0c/index_2.m3u8' },
+    { id: 'patefona', cat: 'israel', name: 'פטפונה TV', desc: 'מוזיקה ותרבות קלאסית', badge: '🎼', color: '#7c3aed', url: 'https://tv.patefona.com/tv/live.m3u8' },
+    { id: 'angel_he', cat: 'israel', name: 'אנג׳ל TV עברית', desc: 'ערוץ דתי בעברית', badge: 'TV', color: '#b45309', url: 'https://janya-digimix.akamaized.net/vglive-sk-150533/hebrew/ngrp:angelhebrew_all/playlist.m3u8' },
+    { id: 'kabbalah', cat: 'israel', name: 'קבלה לעם', desc: 'שיעורי קבלה – לא משדר 24/7', badge: '✡', color: '#4338ca', url: 'https://edge3.uk.kab.tv/live/tv66-heb-high/playlist.m3u8' },
+    { id: 'israeli_net', cat: 'israel', name: 'הערוץ הישראלי', desc: 'תוכניות ישראליות לתפוצות', badge: 'IL', color: '#0369a1', url: 'https://r.eu.cdn-redge.media/livehls/oeu/mt/live/the_israeli_network/live.livx/playlist.m3u8' },
 
     // 📰 חדשות מהעולם (7)
     { id: 'i24_en', cat: 'news', name: 'i24NEWS English', desc: 'חדשות מישראל והמזרח התיכון באנגלית', badge: 'i24', color: '#1d4ed8', url: 'https://hlspackager.akamaized.net/live/DB/i24_ENGLISH/HLS/i24_ENGLISH.m3u8' },
