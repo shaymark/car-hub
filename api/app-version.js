@@ -3,10 +3,20 @@
 // intercepts /api/, so the app always gets the live file from the network (offline: the request fails and no notice is shown).
 // When a new APK is published: set "latest", add its entry at the top of "versions", and update the download page.
 const DATA = {
- "latest": "2.43",
+ "latest": "2.44",
  "apk": "/download/CarHub.apk",
  "page": "https://car-hub-il.vercel.app/download/",
  "versions": [
+  {
+   "v": "2.44",
+   "date": "2026-12-19",
+   "changes": [
+    "🧭 «נווט» פותח ישירות את Waze / Google Maps: במקום בקשת CarContext.startCarApp עם חבילה ייעודית (שנחסמה ב־Android Auto), האפליקציה פותחת ישירות את Waze (waze://?ll=...&navigate=yes), Google Maps (google.navigation:q=...) או אפליקציית ניווט מותקנת אחרת — אף פעם לא את Car Hub — עם חיווי קצר על מסך הרכב.",
+    "🖥️ מסך מלא על מסך רכב קטן: תיקון הגובה כך שהתצוגה ממלאת 100% מגובה המסך ומתחילה מהקצה העליון (לא מתחת לכפתור המסך המלא) בכל הריבועים.",
+    "⬅️ כפתור «חזרה» במסך מלא מופעל כברירת מחדל (ניתן לכבות בהגדרות).",
+    "לא נדרשת הרשאה חדשה."
+   ]
+  },
   {
    "v": "2.43",
    "date": "2026-12-19",
