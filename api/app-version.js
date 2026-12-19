@@ -3,10 +3,19 @@
 // intercepts /api/, so the app always gets the live file from the network (offline: the request fails and no notice is shown).
 // When a new APK is published: set "latest", add its entry at the top of "versions", and update the download page.
 const DATA = {
- "latest": "2.42",
+ "latest": "2.43",
  "apk": "/download/CarHub.apk",
  "page": "https://car-hub-il.vercel.app/download/",
  "versions": [
+  {
+   "v": "2.43",
+   "date": "2026-12-19",
+   "changes": [
+    "🔊 הקראה בעברית – מעבר אוטומטי למנוע אחר: אם מנוע ההקראה של Google לא מצליח להקריא בעברית (אין קול עברי מותקן, ההקראה נכשלת או לא מתחילה), האפליקציה עוברת לבד למנוע הקראה אחר שמותקן בטלפון (למשל של סמסונג) ומקריאה שוב. גם ההגדרות כבר לא מציגות «לא נמצאו קולות בעברית» כשההקראה בעברית עובדת.",
+    "🧭 «נווט» ב«אוכל בדרך» וב«תזכורת חנייה» פותח את Waze: כפתור הניווט פותח את Waze, ואם הוא לא מותקן – את Google Maps או אפליקציית ניווט אחרת, ולעולם לא את Car Hub עצמה (קודם Android Auto היה יכול להחזיר את הניווט לאפליקציה שלנו).",
+    "לא נדרשת הרשאה חדשה."
+   ]
+  },
   {
    "v": "2.42",
    "date": "2026-12-18",
