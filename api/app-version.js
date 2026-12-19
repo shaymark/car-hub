@@ -3,10 +3,18 @@
 // intercepts /api/, so the app always gets the live file from the network (offline: the request fails and no notice is shown).
 // When a new APK is published: set "latest", add its entry at the top of "versions", and update the download page.
 const DATA = {
- "latest": "2.44",
+ "latest": "2.45",
  "apk": "/download/CarHub.apk",
  "page": "https://car-hub-il.vercel.app/download/",
  "versions": [
+  {
+   "v": "2.45",
+   "date": "2026-12-19",
+   "changes": [
+    "🧭 «נווט» פותח את Waze / Google Maps: תוקנה התקלה של 2.44 שבה הופיעה ההודעה «לא נמצאה אפליקציית ניווט אחרת (Waze / Google Maps)» למרות שהן מותקנות. עכשיו הלחיצה פותחת את Waze, ואם אין – את Google Maps או אפליקציית ניווט אחרת, עם היעד.",
+    "לא נדרשת הרשאה חדשה."
+   ]
+  },
   {
    "v": "2.44",
    "date": "2026-12-19",
