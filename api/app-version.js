@@ -3,10 +3,18 @@
 // intercepts /api/, so the app always gets the live file from the network (offline: the request fails and no notice is shown).
 // When a new APK is published: set "latest", add its entry at the top of "versions", and update the download page.
 const DATA = {
- "latest": "2.47",
+ "latest": "2.48",
  "apk": "/download/CarHub.apk",
  "page": "https://car-hub-il.vercel.app/download/",
  "versions": [
+  {
+   "v": "2.48",
+   "date": "2026-12-20",
+   "changes": [
+    "🐠 שדרוג האקווריום ב«חלון וירטואלי»: דגים אמיתיים פוטוריאליסטיים (דגי זהב, סראסה, דג ליצן, טאנג כחול וצהוב ודיסקוס) בתנועת שחייה גלית טבעית, רקע אקווריום מציאותי, שכבות עומק, קרני אור ובועות.",
+    "לא נדרשת הרשאה חדשה."
+   ]
+  },
   {
    "v": "2.47",
    "date": "2026-12-20",
