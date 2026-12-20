@@ -3,10 +3,19 @@
 // intercepts /api/, so the app always gets the live file from the network (offline: the request fails and no notice is shown).
 // When a new APK is published: set "latest", add its entry at the top of "versions", and update the download page.
 const DATA = {
- "latest": "2.46",
+ "latest": "2.47",
  "apk": "/download/CarHub.apk",
  "page": "https://car-hub-il.vercel.app/download/",
  "versions": [
+  {
+   "v": "2.47",
+   "date": "2026-12-20",
+   "changes": [
+    "🪟 אריח חדש «חלון וירטואלי»: 6 סצנות אנימציה רגועות למסך מלא — אקווריום עם דגים, כוכבים וזוהר צפוני, שמיים ועננים, אגם בשקיעה, גשם בחלון ואח בוערת — כולל שעון פינתי, החלפה אוטומטית והסתרת סרגל אוטומטית אחרי 5 שניות.",
+    "📺 שומר מסך רשמי של Android TV במצב שינה: אפשר להגדיר את «חלון וירטואלי - Car Hub» כשומר מסך ברירת מחדל בהגדרות Android TV (כולל מסך הגדרות לבחירת הסצנה, השעון וההחלפה האוטומטית).",
+    "לא נדרשת הרשאה חדשה."
+   ]
+  },
   {
    "v": "2.46",
    "date": "2026-12-20",

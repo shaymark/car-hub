@@ -7,6 +7,11 @@ const GH_RELEASE = (tag, file) =>
   'https://github.com/shaymark/biobeat-pulse-android-auto/releases/download/' + tag + '/' + file;
 
 const RELEASES = {
+  'CarHub-v2.47.apk': {
+    release: GH_RELEASE('v2.47', 'CarHub-v2.47.apk'),
+    total: 8071053,
+    sha: '0d3b7abfa5ae3c49a16689e0fcb21314d4c8d7c4195ee67b1b0f0203372f630a',
+  },
   'CarHub-v2.46.apk': {
     release: GH_RELEASE('v2.46', 'CarHub-v2.46.apk'),
     total: 8049287,
@@ -68,7 +73,7 @@ const RELEASES = {
     sha: 'f5d0fa0fe9422be20d6309f3c7b4832f2114020d5ab8cf24b0bbf33aae8765ed',
   },
 };
-const LATEST = 'CarHub-v2.46.apk';
+const LATEST = 'CarHub-v2.47.apk';
 
 module.exports = async (req, res) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') {
