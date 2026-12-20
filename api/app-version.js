@@ -3,10 +3,18 @@
 // intercepts /api/, so the app always gets the live file from the network (offline: the request fails and no notice is shown).
 // When a new APK is published: set "latest", add its entry at the top of "versions", and update the download page.
 const DATA = {
- "latest": "2.45",
+ "latest": "2.46",
  "apk": "/download/CarHub.apk",
  "page": "https://car-hub-il.vercel.app/download/",
  "versions": [
+  {
+   "v": "2.46",
+   "date": "2026-12-20",
+   "changes": [
+    "📺 תמיכה ב־Android TV / Google TV: אותו APK עובד עכשיו גם בטלפון, גם ב־Android Auto וגם בטלוויזיה. בטלוויזיה Car Hub מופיעה במסך הבית עם באנר Car Hub, נפתחת במסך ייעודי לטלוויזיה לרוחב, ואפשר לשלוט בה במלואו בשלט (חיצים, OK, מקשי מדיה, ו«חזרה» פעמיים ליציאה).",
+    "לא נדרשת הרשאה חדשה."
+   ]
+  },
   {
    "v": "2.45",
    "date": "2026-12-19",
