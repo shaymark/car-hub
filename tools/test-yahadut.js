@@ -129,7 +129,7 @@ function mock(url) {
     console.log('# home: one «יהדות» folder tile');
     { const p = await open('/', { ls: { 'carhub.homeTiles': null } });
       ok('no page errors on home', p.__e.length === 0, p.__e.join('|'));
-      ok('17 tiles on home (tefila + parsha replaced by one folder)', await p.evaluate(() => document.querySelectorAll('a.tile').length) === 17);
+      ok('25 tiles on home (tefila + parsha replaced by one folder)', await p.evaluate(() => document.querySelectorAll('a.tile').length) === 25);
       ok('folder tile: data-tile=judaism, links /yahadut/, folder style, label «יהדות»', await p.evaluate(() => { const a = document.querySelector('[data-tile="judaism"]'); return a && a.classList.contains('folder') && a.getAttribute('href') === '/yahadut/' && a.querySelector('b').textContent === 'יהדות' && !!a.querySelector('.ic').textContent; }));
       ok('tefila and parsha tiles are gone from home', await p.evaluate(() => !document.querySelector('[data-tile="tefila"]') && !document.querySelector('[data-tile="parsha"]')));
       ok('folder tile is square like the others', await p.evaluate(() => ['judaism', 'poi', 'settings'].map(id => { const r = document.querySelector('[data-tile="' + id + '"]').getBoundingClientRect(); return Math.abs(r.width - r.height) < 2; }).every(Boolean)));
@@ -169,9 +169,9 @@ function mock(url) {
       r = await migrated(JSON.stringify(['judaism']));
       ok('hiding «יהדות» hides the folder tile', !r.judaism && r.hidden.join() === 'judaism');
       const s = await open('/settings/', { ls: { 'carhub.homeTiles': null } });
-      ok('settings: a row for «יהדות», no rows for tefila / parsha, 17 rows', await s.evaluate(() => !!document.querySelector('.trow[data-tile="judaism"] .sw') && !document.querySelector('.trow[data-tile="tefila"]') && !document.querySelector('.trow[data-tile="parsha"]') && document.querySelectorAll('#htList .trow').length === 17));
+      ok('settings: a row for «יהדות», no rows for tefila / parsha, 25 rows', await s.evaluate(() => !!document.querySelector('.trow[data-tile="judaism"] .sw') && !document.querySelector('.trow[data-tile="tefila"]') && !document.querySelector('.trow[data-tile="parsha"]') && document.querySelectorAll('#htList .trow').length === 25));
       await s.evaluate(() => CarHubHomeTiles.setHidden('judaism', true)); await sleep(100);
-      ok('settings: hiding the folder row is stored and the label says «15 מתוך 16»', await s.evaluate(() => CarHubHomeTiles.hidden().join() === 'judaism') && /15 מתוך 16/.test(await txt(s, '#htState')), await txt(s, '#htState'));
+      ok('settings: hiding the folder row is stored and the label says «23 מתוך 24»', await s.evaluate(() => CarHubHomeTiles.hidden().join() === 'judaism') && /23 מתוך 24/.test(await txt(s, '#htState')), await txt(s, '#htState'));
       const hm = await open('/', {});
       ok('home: folder gone, other tiles stay', await hm.evaluate(() => getComputedStyle(document.querySelector('[data-tile="judaism"]')).display === 'none' && getComputedStyle(document.querySelector('[data-tile="poi"]')).display !== 'none'));
       await hm.evaluate(() => CarHubHomeTiles.showAll()); await hm.close(); await s.close(); }
