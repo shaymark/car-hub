@@ -78,19 +78,19 @@ const B = 'http://localhost:' + PORT;
     ok('home: settings still visible', (await vis(p, 'settings')) === true);
     ok('home: weather still visible', (await vis(p, 'weather')) === true);
     const n = await p.evaluate(() => [...document.querySelectorAll('a.tile')].filter(e => getComputedStyle(e).display !== 'none').length);
-    ok('home: 19 of 22 tiles visible (22-3)', n === 19, 'visible=' + n);
+    ok('home: 22 of 25 tiles visible (25-3)', n === 22, 'visible=' + n);
     ok('no page errors on home', p.__e.length === 0, p.__e.join('|'));
     await p.close();
   }
   { const p = await open('/', { ls: { 'carhub.homeTiles': null } });
-    ok('home default: all 22 tiles visible', await p.evaluate(() => [...document.querySelectorAll('a.tile')].filter(e => getComputedStyle(e).display !== 'none').length) === 22);
+    ok('home default: all 25 tiles visible', await p.evaluate(() => [...document.querySelectorAll('a.tile')].filter(e => getComputedStyle(e).display !== 'none').length) === 25);
     await p.close();
   }
 
   console.log('# settings UI');
   const st = await open('/settings/', { ls: { 'carhub.homeTiles': null } });
   ok('speed lock section still present', await st.$('#slCard') && await st.$('#slSw'));
-  ok('22 rows in the tile list (catalog)', await st.evaluate(() => document.querySelectorAll('#htList .trow').length) === 22);
+  ok('25 rows in the tile list (catalog)', await st.evaluate(() => document.querySelectorAll('#htList .trow').length) === 25);
   ok('settings row is locked and has no working switch', await st.evaluate(() => {
     const r = document.querySelector('.trow[data-tile="settings"]');
     return r && r.classList.contains('lock') && /תמיד/.test(r.textContent) && !r.querySelector('.sw');
@@ -102,7 +102,7 @@ const B = 'http://localhost:' + PORT;
   await st.click('.trow[data-tile="youtube"] .sw'); await sleep(80);
   await st.click('.trow[data-tile="spy"] .sw'); await sleep(80);
   const after = await st.evaluate(() => ({ h: window.__st.hidden().slice().sort(), yt: document.querySelector('.trow[data-tile="youtube"] .sw').classList.contains('on'), state: document.getElementById('htState').textContent, allOff: document.getElementById('htAll').disabled, ls: localStorage.getItem('carhub.homeTiles') }));
-  ok('toggling two switches hides them and updates the label', after.h.join(',') === 'spy,youtube' && after.yt === false && /19 מתוך 21/.test(after.state) && after.allOff === false, JSON.stringify(after));
+  ok('toggling two switches hides them and updates the label', after.h.join(',') === 'spy,youtube' && after.yt === false && /22 מתוך 24/.test(after.state) && after.allOff === false, JSON.stringify(after));
 
   await st.screenshot({ path: '/workspace/carhub-tiles-settings.png', fullPage: true });
 

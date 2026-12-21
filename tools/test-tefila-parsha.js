@@ -61,7 +61,7 @@ const HEB = /[\u0591-\u05C7]/;
     await p.close(); }
   { const p = await open('/', { ls: { 'carhub.homeTiles': null } });
     ok('home: no tefila/parsha tiles any more, one judaism folder tile -> /yahadut/', await p.evaluate(() => !document.querySelector('[data-tile="tefila"]') && !document.querySelector('[data-tile="parsha"]') && document.querySelector('[data-tile="judaism"]').getAttribute('href') === '/yahadut/'));
-    ok('18 -> 17 tiles in the grid', await p.evaluate(() => document.querySelectorAll('a.tile').length) === 17);
+    ok('home grid includes the judaism folder and the newer tiles', await p.evaluate(() => document.querySelectorAll('a.tile').length) === 25);
     await shot(p, 'home-v2.25');
     await p.close(); }
   { const p = await open('/settings/', { ls: { 'carhub.homeTiles': null } });

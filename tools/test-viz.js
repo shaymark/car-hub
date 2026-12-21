@@ -56,7 +56,14 @@ srv.listen(8831, async () => {
     args: ['--no-sandbox', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
   async function page(opts, ls, w = 800, h = 480, url = '/viz/') {
     const ctx = await b.createBrowserContext(); const p = await ctx.newPage(); await p.setViewport({ width: w, height: h });
-    p.__err = []; p.on('pageerror', e => p.__err.push(String(e))); p.on('console', m => { if (m.type() === 'error') p.__err.push(m.text()); });
+    p.__err = []; p.on('pageerror', e => p.__err.push(String(e))); p.on('console', m => {
+      if (m.type() !== 'error') return;
+      const t = m.text();
+      const loc = (m.location() && m.location().url) || '';
+      // The static test server has no /api/speed-cameras; the client falls back to the snapshot. Chrome still logs the 404.
+      if (/Failed to load resource/.test(t) && /speed-cameras/.test(loc + '\n' + t)) return;
+      p.__err.push(loc ? (t + ' @ ' + loc) : t);
+    });
     if (opts) await p.evaluateOnNewDocument(fakeApp, opts);
     if (ls) await p.evaluateOnNewDocument(l => { if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1'); for (const k in l) localStorage.setItem(k, l[k]); }, ls);
     await p.goto('http://localhost:8831' + url, { waitUntil: 'load' });
