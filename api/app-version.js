@@ -3,10 +3,19 @@
 // intercepts /api/, so the app always gets the live file from the network (offline: the request fails and no notice is shown).
 // When a new APK is published: set "latest", add its entry at the top of "versions", and update the download page.
 const DATA = {
- "latest": "2.48",
+ "latest": "2.49",
  "apk": "/download/CarHub.apk",
  "page": "https://car-hub-il.vercel.app/download/",
  "versions": [
+  {
+   "v": "2.49",
+   "date": "2026-12-21",
+   "changes": [
+    "📷 אריח חדש «מצלמות מהירות»: מפת מצלמות המהירות בישראל (189 מצלמות) והתראה קולית ובאנר בראש המסך כשמתקרבים למצלמה פעילה. אפשר לכבות את ההתראה בהגדרות.",
+    "📞 אריח חדש «חיוג מהיר»: רשת של אנשי קשר, ולחיצה על איש קשר מחייגת אליו.",
+    "נוספה הרשאת חיוג (CALL_PHONE), שמתבקשת רק כשמשתמשים ב«חיוג מהיר». אם היא לא אושרה, נפתח חייגן הטלפון עם המספר."
+   ]
+  },
   {
    "v": "2.48",
    "date": "2026-12-20",
