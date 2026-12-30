@@ -54,18 +54,30 @@ function decode(body) { try { return JSON.parse(decodeURIComponent(String(body).
   // Synthetic click (capture listener sees it); default prevented so the test page never navigates to the APK.
   const clickDl = async (p, sel) => { await p.$eval(sel, a => { a.addEventListener('click', e => e.preventDefault()); a.click(); }); await sleep(1000); };
 
-  console.log('1. repo config (token empty) → inert');
-  { const s = await open();
+  console.log('1. empty token / no consent → inert');
+  { const s = await open(CFG(''));
+    await s.p.evaluate(() => localStorage.setItem('carhub.analytics', '1'));
     await clickDl(s.p, 'a.btn[href="/download/CarHub.apk"]');
     ok('no Mixpanel request while MP_TOKEN is empty', s.urls.length === 0);
     ok('no page errors', !s.p.__e.length, s.p.__e.join('|'));
     await s.close(); }
+  { const s = await open();
+    await clickDl(s.p, 'a.btn[href="/download/CarHub.apk"]');
+    ok('shipped config: no Mixpanel request before consent', s.urls.length === 0);
+    await s.p.evaluate(() => localStorage.setItem('carhub.analytics', '0'));
+    await clickDl(s.p, 'a.btn[href="/download/CarHub.apk"]');
+    ok('shipped config: no Mixpanel request after declining', s.urls.length === 0);
+    await s.p.evaluate(() => localStorage.setItem('carhub.analytics', '1'));
+    await clickDl(s.p, 'a.btn[href="/download/CarHub.apk"]');
+    ok('shipped config: after consent download event uses project token on EU host', s.urls.length === 1 && s.urls[0] === 'https://api-eu.mixpanel.com/track?ip=0' && s.mp.length === 1 && s.mp[0].properties.token === '8970bec1dbb12c5985080cc664ebc0a4', JSON.stringify(s.mp));
+    await s.close(); }
 
   console.log('2. token set → one anonymous apk_download per click');
   { const s = await open(CFG('testtoken123'));
+    await s.p.evaluate(() => localStorage.setItem('carhub.analytics', '1'));
     await clickDl(s.p, 'a.top-dl');
     await clickDl(s.p, 'a.chip');
-    await clickDl(s.p, 'a[href="/download/CarHub-v2.33.apk"]');
+    await clickDl(s.p, 'a[href="/download/CarHub-v2.50.apk"]');
     const ev = s.mp.filter(e => e.event === 'apk_download');
     ok('3 APK-link clicks → 3 apk_download events', ev.length === 3, JSON.stringify(s.mp.map(e => e.event)));
     ok('EU host with ip=0', s.urls.every(u => u.startsWith('https://api-eu.mixpanel.com/track?ip=0')), s.urls.join(' '));
@@ -75,8 +87,8 @@ function decode(body) { try { return JSON.parse(decodeURIComponent(String(body).
     const keys = new Set(ev.flatMap(e => Object.keys(e.properties)));
     const allowed = ['token', 'distinct_id', 'time', '$insert_id', 'mp_lib', 'page', 'app_version', 'referrer_domain'];
     ok('only coarse properties', [...keys].every(k => allowed.includes(k)), [...keys].join(','));
-    ok('app_version 2.33, page /download/; referrer domain only if a referrer exists', ev.every(e => e.properties.app_version === '2.33' && e.properties.page === '/download/' && (!e.properties.referrer_domain || /^[a-z0-9.-]+$/i.test(e.properties.referrer_domain))), JSON.stringify(ev[0] && ev[0].properties));
-    const ls = await s.p.evaluate(() => Object.keys(localStorage).filter(k => !k.startsWith('__')));
+    ok('app_version 2.50, page /download/; referrer domain only if a referrer exists', ev.every(e => e.properties.app_version === '2.50' && e.properties.page === '/download/' && (!e.properties.referrer_domain || /^[a-z0-9.-]+$/i.test(e.properties.referrer_domain))), JSON.stringify(ev[0] && ev[0].properties));
+    const ls = await s.p.evaluate(() => Object.keys(localStorage).filter(k => !k.startsWith('__') && k !== 'carhub.analytics' && k !== 'carhub.speedCam.data' /* consent choice + unrelated speed-camera cache */));
     const ck = await s.p.evaluate(() => document.cookie);
     ok('nothing stored: no localStorage keys, no cookies', ls.length === 0 && ck === '', JSON.stringify(ls) + ' ' + ck);
     // non-APK link

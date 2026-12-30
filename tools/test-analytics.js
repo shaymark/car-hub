@@ -68,7 +68,7 @@ function decode(body) { try { return JSON.parse(decodeURIComponent(String(body).
   const events = st => st.mp.map(e => e.event);
 
   console.log('1. no config → completely off');
-  { const s = await ctx({}); const p = await s.page('/');
+  { const s = await ctx({ cfg: CFG('') }); const p = await s.page('/');
     const r = await p.evaluate(() => ({ conf: CarHubAnalytics.configured(), en: CarHubAnalytics.enabled(), notice: !!document.getElementById('anNotice'), dl: !!window.dataLayer }));
     await p.evaluate(() => { window.__noNav = 1; document.querySelector('[data-tile="poi"]').click(); }); await sleep(1800);
     ok('not configured, no notice, no dataLayer', !r.conf && !r.en && !r.notice && !r.dl, JSON.stringify(r));
@@ -77,6 +77,26 @@ function decode(body) { try { return JSON.parse(decodeURIComponent(String(body).
     const t = await p2.evaluate(() => ({ dis: document.getElementById('anSw').disabled, st: document.getElementById('anState').textContent, off: !document.getElementById('anOff').classList.contains('hidden') }));
     ok('settings toggle disabled + «לא פעיל»', t.dis && t.st === 'לא פעיל' && t.off, JSON.stringify(t));
     ok('no page errors', !p.__e.length && !p2.__e.length, p.__e.concat(p2.__e).join('|'));
+    await s.close(); }
+
+  { // shipped config: real public token, EU host, still opt-in on every surface (requests intercepted)
+    const s = await ctx({}); const p = await s.page('/');
+    ok('shipped config: token and EU host', await p.evaluate(() => CARHUB_ANALYTICS_CONFIG.MP_TOKEN === '8970bec1dbb12c5985080cc664ebc0a4' && CARHUB_ANALYTICS_CONFIG.MP_HOST === 'https://api-eu.mixpanel.com'));
+    await sleep(1800);
+    ok('shipped config: notice shown, nothing sent before consent', await p.evaluate(() => !!document.getElementById('anNotice')) && s.raw.length === 0);
+    await p.click('#anYes'); await sleep(2200);
+    ok('shipped config: after consent events use the project token on the EU host', s.mp.length > 0 && s.mp.every(e => e.properties.token === '8970bec1dbb12c5985080cc664ebc0a4') && s.hosts.every(h => h === 'api-eu.mixpanel.com'), JSON.stringify(s.mp.map(e => e.event)));
+    await s.close(); }
+  { const s = await ctx({ bridge: BRIDGE('', 'car') }); const p = await s.page('/');
+    await sleep(1800);
+    ok('shipped config, car without parked reading: no notice, nothing sent', !(await p.evaluate(() => !!document.getElementById('anNotice'))) && s.raw.length === 0 && (await p.evaluate(() => __an.length === 0 && __anCfg.length === 0)));
+    await p.evaluate(() => window.dispatchEvent(new CustomEvent('carlocation', { detail: { lat: 31.67, lon: 34.57, acc: 5, speed: 0 } }))); await sleep(500);
+    ok('shipped config, car parked: notice shown', await p.evaluate(() => !!document.getElementById('anNotice')));
+    ok('shipped config, car: nothing sent before consent', (await p.evaluate(() => __an.length === 0 && __anCfg.length === 0)) && s.raw.length === 0);
+    if (await p.evaluate(() => !!document.getElementById('anYes'))) await p.click('#anYes');
+    await sleep(500);
+    const r = await p.evaluate(() => ({ tok: __anCfg, host: __anHost, ev: __an.map(x => x[0]) }));
+    ok('shipped config, car: after consent native bridge gets token and EU host', r.tok.includes('8970bec1dbb12c5985080cc664ebc0a4') && r.host.includes('https://api-eu.mixpanel.com') && r.ev.includes('consent_on'), JSON.stringify(r));
     await s.close(); }
 
   console.log('2. web, configured: opt-in notice, nothing before consent, then events');

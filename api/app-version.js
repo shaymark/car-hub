@@ -3,10 +3,18 @@
 // intercepts /api/, so the app always gets the live file from the network (offline: the request fails and no notice is shown).
 // When a new APK is published: set "latest", add its entry at the top of "versions", and update the download page.
 const DATA = {
- "latest": "2.49",
+ "latest": "2.50",
  "apk": "/download/CarHub.apk",
  "page": "https://car-hub-il.vercel.app/download/",
  "versions": [
+  {
+   "v": "2.50",
+   "date": "2026-12-30",
+   "changes": [
+    "📊 סטטיסטיקות שימוש אנונימיות לבחירתך: אפשר לבחור לעזור לשפר את Car Hub באמצעות שיתוף נתוני שימוש אנונימיים עם Mixpanel, בשרתים באירופה.",
+    "לא נשלחים נתונים לפני שתאשר. במסך הרכב ההודעה מוצגת רק כשהרכב חונה, ואפשר לבטל את השיתוף בכל עת בהגדרות."
+   ]
+  },
   {
    "v": "2.49",
    "date": "2026-12-21",
