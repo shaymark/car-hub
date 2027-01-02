@@ -5,7 +5,7 @@ Format: {"v": "<16 hex, hash of all path:sha1 pairs>", "files": [{"p": "youtube/
 Not listed: api/ (serverless), tools/, README, vercel.json, dotfiles, media/sim (browser demo clips), download/ (public download page and APK), the manifest itself."""
 import hashlib, json, subprocess, sys
 
-SKIP_PREFIX = ('api/', 'tools/', 'media/sim/', 'download/')
+SKIP_PREFIX = ('api/', 'tools/', 'media/sim/', 'download/', 'shelter/data/')  # shelter/data: served from the site and cached by the shelter page, never bundled in the APK
 SKIP_NAMES = {'README.md', 'vercel.json', 'offline-manifest.json', 'package.json'}
 
 files = []
