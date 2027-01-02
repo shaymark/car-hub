@@ -51,6 +51,19 @@
     var y = top.getBoundingClientRect().bottom + 6;
     if (!ban.classList.contains('hidden')) y = Math.max(y, ban.getBoundingClientRect().bottom + 6);
     list.style.top = y + 'px';
+    var disc = $('disclaimer').getBoundingClientRect();
+    list.style.bottom = (window.innerHeight - disc.top + 4) + 'px';
+
+    var mapRect = $('map').getBoundingClientRect();
+    var card = $('card');
+    card.style.bottom = (window.innerHeight - disc.top + 4) + 'px';
+    card.style.maxHeight = Math.max(0, mapRect.height - 8) + 'px';
+    $('status').style.bottom = (window.innerHeight - disc.top + 4) + 'px';
+    ctlLayout(mapRect);
+  }
+  function ctlLayout(mapRect) {
+    var ctl = document.querySelector('.ctl');
+    ctl.style.top = (mapRect.top + 8) + 'px';
   }
   window.addEventListener('resize', layout);
   setInterval(layout, 1000);
@@ -148,12 +161,100 @@
   function renderList(near) {
     var body = $('lBody');
     if (!fix) { body.innerHTML = '<div class="lrow">ממתינים למיקום…</div>'; return; }
-    body.innerHTML = near.map(function (p, k) {
+    var html = near.map(function (p, k) {
       return '<div class="lrow" data-k="' + k + '"><div class="lt"><b>' + esc(title(p)) + '</b><span>' + esc(sub(p)) + '</span></div><div class="ld">' + fmtDist(p.d) + '</div>' +
         '<div class="ch-navpair"><button class="btn ch-navbtn" type="button" aria-haspopup="dialog" data-nav="' + k + '">🧭 נווט</button></div></div>'
     }).join('') || '<div class="lrow">לא נמצאו מקלטים</div>';
+    // Keep the current scroll position when a location update refreshes the list.
+    if (body.innerHTML !== html) {
+      var top = body.scrollTop;
+      body.innerHTML = html;
+      body.scrollTop = top;
+    }
     body.__near = near;
   }
+  // Keep scrolling and pointer gestures inside the overlay panels away from the map.
+  function isolate(panel) {
+    L.DomEvent.disableScrollPropagation(panel);
+    L.DomEvent.disableClickPropagation(panel);
+    ['touchstart','touchmove','touchend','touchcancel','pointerdown','pointermove','pointerup','mousedown','mousemove','wheel','click','dblclick'].forEach(function (type) {
+      panel.addEventListener(type, function (e) { e.stopPropagation(); }, { passive: true });
+    });
+  }
+  isolate($('list'));
+  isolate($('card'));
+  if (window.L) {
+    L.DomEvent.disableScrollPropagation($('alertBanner'));
+    L.DomEvent.disableClickPropagation($('alertBanner'));
+  }
+
+  // Fallback for touch views where the gesture starts on the panel but the browser doesn't scroll it.
+  (function () {
+    var panel = $('list'), body = $('lBody'), startY = 0, lastY = 0, touching = false, moved = false;
+    panel.addEventListener('touchstart', function (e) {
+      touching = !!e.touches && e.touches.length === 1;
+      moved = false;
+      if (touching) startY = lastY = e.touches[0].clientY;
+    }, { passive: true });
+    panel.addEventListener('touchmove', function (e) {
+      if (!touching || !e.touches || e.touches.length !== 1) return;
+      var y = e.touches[0].clientY, dy = lastY - y;
+      lastY = y;
+      if (Math.abs(y - startY) > 8) moved = true;
+      // Native scrolling is used when the browser allows it.
+      if (e.cancelable) {
+        e.preventDefault();
+        scrollList(dy);
+      }
+    }, { passive: false });
+    function end() { touching = false; }
+    panel.addEventListener('touchend', end, { passive: true });
+    panel.addEventListener('touchcancel', end, { passive: true });
+    panel.addEventListener('click', function (e) {
+      if (moved && e.detail !== 0) { e.preventDefault(); e.stopImmediatePropagation(); }
+      moved = false;
+    }, true);
+  })();
+
+  function scrollList(dy) {
+    var body = $('lBody'), list = $('list');
+    var el = body.scrollHeight > body.clientHeight + 1 ? body : list;
+    el.scrollTop += dy;
+  }
+
+  // Android Auto sends drags without coordinates; existing apps forward them through AAInput.
+  var carPan = { x: 0, y: 0, raf: 0 };
+  function flushCarPan() {
+    carPan.raf = 0;
+    var dx = carPan.x, dy = carPan.y;
+    carPan.x = carPan.y = 0;
+    var details = $('alertBanner').querySelector('.cha-details');
+    if (document.getElementById('ch-navpicker')) return;
+    if (details && !details.hidden && !$('alertBanner').classList.contains('hidden')) {
+      details.scrollTop -= dy;
+    } else if (!$('list').classList.contains('hidden')) {
+      scrollList(-dy);
+    } else if (!$('card').classList.contains('hidden') && $('card').scrollHeight > $('card').clientHeight + 1 &&
+               ((dy < 0 && $('card').scrollTop + $('card').clientHeight < $('card').scrollHeight - 1) || (dy > 0 && $('card').scrollTop > 0))) {
+      $('card').scrollTop -= dy;
+    } else if (dx || dy) {
+      follow = false;
+      map.panBy([-dx, -dy], { animate: false });
+    }
+  }
+  window.AAInput = {
+    steer: function (dx, dy) {
+      carPan.x += +dx || 0; carPan.y += +dy || 0;
+      if (!carPan.raf) carPan.raf = requestAnimationFrame(flushCarPan);
+    },
+    end: function () {},
+    zoom: function (f) {
+      if (!$('list').classList.contains('hidden') || document.getElementById('ch-navpicker')) return;
+      if (f > 1) map.zoomIn();
+      else if (f > 0 && f < 1) map.zoomOut();
+    }
+  };
+
   $('lBody').addEventListener('click', function (e) {
     var near = $('lBody').__near || [];
     var nb = e.target.closest('[data-nav]'), row = e.target.closest('.lrow[data-k]');
@@ -162,7 +263,7 @@
   });
   window.CarNav.bind($('cNav'), function () { return sel ? { lat: sel.lat, lon: sel.lon, name: title(sel) } : null; });
   $('cClose').onclick = function () { sel = null; $('card').classList.add('hidden'); };
-  $('listBtn').onclick = function () { $('list').classList.toggle('hidden'); if (!$('list').classList.contains('hidden')) renderList(nearest(15)); };
+  $('listBtn').onclick = function () { $('list').classList.toggle('hidden'); layout(); if (!$('list').classList.contains('hidden')) renderList(nearest(15)); };
   $('lClose').onclick = function () { $('list').classList.add('hidden'); };
   $('zin').onclick = function () { map.zoomIn(); };
   $('zout').onclick = function () { map.zoomOut(); };
@@ -170,13 +271,15 @@
   $('homeBtn').onclick = function () { location.href = '/'; };
 
   // ---------- Home Front Command alerts (native poll, opt-in) ----------
-  function showAlert(a) {
-    var b = $('alertBanner');
-    if (!a || !a.active) { b.classList.add('hidden'); return; }
-    $('alertTitle').textContent = '🚨 ' + (a.title || 'התרעת פיקוד העורף');
-    $('alertText').textContent = (a.areas && a.areas.length ? 'אזורים: ' + a.areas.join(', ') + '. ' : '') + (a.desc || '') + ' היכנסו למרחב המוגן הקרוב.';
-    b.classList.remove('hidden');
-  }
+  var alertSize = '';
+  var alertBanner = window.CarHubAlert.create($('alertBanner'), {
+    title: $('alertTitle'), text: $('alertText'),
+    onChange: function () {
+      layout();
+      var key = $('map').getBoundingClientRect().height + ':' + $('alertBanner').classList.contains('hidden');
+      if (key !== alertSize) { alertSize = key; map.invalidateSize({ pan: false }); }
+    }
+  });
   function refreshAlert() {
     if (!(window.AACar && typeof AACar.orefState === 'function')) return;
     try {
@@ -184,7 +287,7 @@
       $('alertTools').classList.remove('hidden');
       $('alertOpt').checked = !!st.enabled;
       $('alertState').textContent = !st.enabled ? '' : (st.ok === false ? ' · הבדיקה האחרונה נכשלה' : (st.checkedAt ? ' · נבדק ' + new Date(st.checkedAt).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }) : ''));
-      showAlert(st.enabled ? st.alert : null);
+      alertBanner.update(st);
     } catch (e) {}
   }
   $('alertOpt').addEventListener('change', function () {
@@ -196,6 +299,6 @@
   refreshAlert();
   if (/[?&]alert=1/.test(location.search)) { $('list').classList.remove('hidden'); }
 
-  window.__shelter = { pts: function () { return pts; }, nearest: nearest, fix: function () { return fix; }, setFix: onFix, waze: wazeUrl };
+  window.__shelter = { pts: function () { return pts; }, nearest: nearest, fix: function () { return fix; }, setFix: onFix, waze: wazeUrl, map: map };
   loadData();
 })();

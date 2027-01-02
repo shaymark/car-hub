@@ -94,3 +94,50 @@ body.st .top{position:sticky;top:0;z-index:5;background:linear-gradient(#0b0f17 
   #fbCard .sw i{width:max(6.8vh,44px);height:max(6.8vh,44px);margin-top:calc(max(6.8vh,44px) / -2)}
   #fbCard .sw.on i{inset-inline-start:calc(100% - max(6.8vh,44px) - max(1.2vh,6px))}
 }
+
+/* Reordering home tiles */
+.ht-orderbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:2vh}
+.ht-orderbar .desc{margin:0;font-size:max(2.7vh,14px)}
+#htReset{flex:none;font-size:max(2.7vh,14px);min-height:44px;padding:8px 16px;border-radius:12px;white-space:nowrap}
+#htReset:disabled{opacity:.4;cursor:default}
+.ht-live{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+#htList .trow{gap:10px;padding:8px 10px;position:relative}
+#htList .tn{flex:1 1 auto}
+#htList .tn b{white-space:normal;overflow-wrap:anywhere}
+#htList .ht-vis{display:flex;align-items:center;justify-content:center;flex:none}
+.ht-drag,.ht-arrows button{box-sizing:border-box;flex:none;width:48px;height:48px;padding:0;border:1px solid #34415c;border-radius:12px;background:#1c2433;color:#fff;font:800 20px/1 system-ui,sans-serif;cursor:pointer}
+.ht-drag{touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;font-size:24px}
+.ht-arrows{display:flex;gap:6px;flex:none}
+.ht-arrows button[aria-disabled="true"]{opacity:.28;cursor:default}
+#htList .trow.dragging{background:#203654;outline:2px solid #5b8cff;z-index:3;box-shadow:0 6px 20px rgba(0,0,0,.45)}
+.ht-dragging,.ht-dragging .ht-drag{cursor:grabbing}
+@media(max-width:700px){
+ #htCard .ch{flex-wrap:wrap;gap:10px}
+ #htCard{padding:14px 10px}
+ .ht-orderbar{gap:8px}
+ #htList .trow{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:6px;padding:8px 6px}
+ #htList .ht-drag{grid-column:1;grid-row:1 / span 2;width:44px;height:100%;min-height:48px}
+ #htList .tn{grid-column:2;grid-row:1}
+ #htList .ht-vis{grid-column:3;grid-row:1}
+ #htList .ht-arrows{grid-column:2 / span 2;grid-row:2;justify-content:flex-start}
+ #htList .ht-arrows button{width:64px;height:40px}
+ #htList .tn{gap:6px}
+ #htList .tic{font-size:24px}
+ #htList .tn b{font-size:16px}
+ #htList .trow .sw{width:62px;height:36px}
+ #htList .trow .sw i{width:28px;height:28px;margin-top:-14px;inset-inline-start:4px}
+ #htList .trow .sw.on i{inset-inline-start:30px}
+ #htList .tfix{font-size:13px;padding:0}
+}
+@media(max-width:700px){
+ #htCard .ch{flex-wrap:nowrap;gap:8px}
+ #htCard .ct{gap:8px;flex:1}
+ #htCard .ct .cic{font-size:28px}
+ #htCard .ct b{font-size:20px}
+ #htCard .stt{font-size:13px;padding:2px 8px;margin-top:4px}
+ #htCard #htAll{font-size:14px;min-height:44px;padding:8px 10px;border-radius:12px;flex:none}
+ #htCard .desc,#htCard .note{font-size:14px;margin-top:10px}
+ .ht-orderbar{flex-wrap:wrap}
+ .ht-orderbar .desc{flex:1 1 100%}
+ #htReset{margin-inline-start:auto}
+}

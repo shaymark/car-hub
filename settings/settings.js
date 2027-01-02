@@ -81,6 +81,140 @@
 
   // ---------- אייקונים במסך הראשי ----------
   var HT = window.CarHubHomeTiles;
+  // ---------- שינוי סדר המשבצות: גרירה בידית (Pointer Events) או חצים ----------
+  var htList = $('htList'), drag = null, carPick = null, carTimer = 0, suppressHandleClick = false;
+  var canOrder = !!(HT && typeof HT.order === 'function' && typeof HT.setOrder === 'function');
+  function rows() { return Array.prototype.slice.call(htList.querySelectorAll('.trow')); }
+  function ids() { return rows().map(function (r) { return r.getAttribute('data-tile'); }); }
+  function rowFor(id) { return rows().filter(function (r) { return r.getAttribute('data-tile') === id; })[0] || null; }
+  function inCar() {
+    try { return !!(window.AACar && typeof AACar.anSurface === 'function' && String(AACar.anSurface()) === 'car'); }
+    catch (e) { return false; }
+  }
+  function setRows(list) {
+    var active = document.activeElement;
+    var cur = rows();
+    if (list.length === cur.length && list.every(function (id, i) { return cur[i].getAttribute('data-tile') === id; })) return;
+    list.forEach(function (id) { var r = rowFor(id); if (r) htList.appendChild(r); });
+    if (active && htList.contains(active) && document.activeElement !== active) {
+      try { active.focus({ preventScroll: true }); } catch (e) {}
+    }
+  }
+  function announce(id) {
+    var r = rowFor(id), live = $('htOrderLive');
+    if (r && live) live.textContent = r.querySelector('.tn b').textContent + ': מיקום ' + (ids().indexOf(id) + 1) + ' מתוך ' + ids().length;
+  }
+  function paintOrder() {
+    if (!canOrder || !htList || !htList.children.length) return;
+    if (!drag && !(carPick)) setRows(HT.order());
+    var rr = rows();
+    rr.forEach(function (r, i) {
+      var up = r.querySelector('[data-move="-1"]'), down = r.querySelector('[data-move="1"]');
+      if (up) up.setAttribute('aria-disabled', i === 0 ? 'true' : 'false');
+      if (down) down.setAttribute('aria-disabled', i === rr.length - 1 ? 'true' : 'false');
+      var h = r.querySelector('.ht-drag');
+      if (h) h.setAttribute('aria-pressed', carPick && carPick.row === r ? 'true' : 'false');
+    });
+    var reset = $('htReset');
+    if (reset) reset.disabled = !HT.customOrder();
+  }
+  function placeAt(row, y) {
+    var before = null, others = rows().filter(function (r) { return r !== row; });
+    for (var i = 0; i < others.length; i++) {
+      var rect = others[i].getBoundingClientRect();
+      if (y < rect.top + rect.height / 2) { before = others[i]; break; }
+    }
+    if (before === row.nextElementSibling) return;
+    if (!before && htList.lastElementChild === row) return;
+    htList.insertBefore(row, before);
+  }
+  function autoScroll() {
+    if (!drag) return;
+    if (drag.moved) {
+      var topEl = document.querySelector('body.st > .top');
+      var top = (topEl ? Math.max(0, topEl.getBoundingClientRect().bottom) : 0) + 20;
+      var bottom = window.innerHeight - 20, edge = 56, dy = 0, y = drag.y;
+      if (y < top + edge) dy = -Math.ceil(14 * Math.min(1, (top + edge - y) / edge));
+      else if (y > bottom - edge) dy = Math.ceil(14 * Math.min(1, (y - (bottom - edge)) / edge));
+      if (dy) {
+        window.scrollBy(0, dy);
+        placeAt(drag.row, y);
+      }
+    }
+    drag.raf = requestAnimationFrame(autoScroll);
+  }
+  function finishDrag(cancel) {
+    if (!drag) return;
+    var d = drag;
+    drag = null;
+    cancelAnimationFrame(d.raf);
+    d.row.classList.remove('dragging');
+    document.documentElement.classList.remove('ht-dragging');
+    try { if (htList.hasPointerCapture(d.pid)) htList.releasePointerCapture(d.pid); } catch (e) {}
+    var id = d.row.getAttribute('data-tile');
+    if (d.moved && !cancel) {
+      var result = ids();
+      if (result.join('\n') !== d.initial.join('\n')) {
+        HT.setOrder(result);
+        announce(id);
+      }
+      suppressHandleClick = true;
+      setTimeout(function () { suppressHandleClick = false; }, 400);
+    }
+    paintTiles();
+  }
+  function endCarPick(save) {
+    if (!carPick) return;
+    var c = carPick;
+    carPick = null;
+    clearTimeout(carTimer);
+    c.row.classList.remove('dragging');
+    if (window.AAInput === carInput) { try { delete window.AAInput; } catch (e) {} if (window.AAInput) window.AAInput = undefined; }
+    var help = $('htOrderHelp');
+    if (help) help.textContent = helpText();
+    if (save && c.moved) {
+      var result = ids();
+      if (result.join('\n') !== c.initial.join('\n')) HT.setOrder(result);
+      announce(c.row.getAttribute('data-tile'));
+    } else if (!save) setRows(HT.order());
+    paintTiles();
+  }
+  function helpText() {
+    return inCar()
+      ? 'לשינוי הסדר: לוחצים על ☰ ואז מחליקים למעלה או למטה, או משתמשים בחצים ▲ ▼.'
+      : 'לשינוי הסדר: גוררים את ☰ או משתמשים בחצים ▲ ▼.';
+  }
+  function armCarTimer() {
+    clearTimeout(carTimer);
+    carTimer = setTimeout(function () { endCarPick(true); }, 12000);
+  }
+  var carInput = {
+    steer: function (dx, dy) {
+      dy = +dy || 0;
+      if (!carPick) { window.scrollBy(0, -dy); return; }
+      var c = carPick;
+      if (!dy) return;
+      c.y += dy;
+      // Finger movement follows the same direction as on the phone.
+      c.moved = c.moved || Math.abs(c.y - c.startY) > 5;
+      var topEl = document.querySelector('body.st > .top');
+      var top = (topEl ? Math.max(0, topEl.getBoundingClientRect().bottom) : 0) + 30;
+      var bottom = window.innerHeight - 30;
+      if (c.y < top) {
+        window.scrollBy(0, c.y - top);
+        c.y = top;
+      } else if (c.y > bottom) {
+        window.scrollBy(0, c.y - bottom);
+        c.y = bottom;
+      }
+      if (c.moved) placeAt(c.row, c.y);
+      armCarTimer();
+    },
+    end: function () {
+      if (carPick && carPick.moved) endCarPick(true);
+    }
+  };
+
   function paintTiles() {
     var hid = HT.hidden(), all = HT.catalog.length - 1;   // minus the locked settings tile
     var shown = all - hid.length;
@@ -93,26 +227,126 @@
       var sw = row.querySelector('.sw');
       if (sw) { sw.classList.toggle('on', on); sw.setAttribute('aria-checked', on ? 'true' : 'false'); }
     });
+    paintOrder();
   }
   function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
   function buildTiles() {
     var html = HT.catalog.map(function (t) {
       var name = esc(t.name), id = esc(t.id), ic = esc(t.ic);
-      if (t.locked) {
-        return '<div class="trow lock" data-tile="' + id + '"><div class="tn"><span class="tic">' + ic + '</span><b>' + name + '</b></div><span class="tfix">תמיד מוצגת</span></div>';
-      }
-      return '<div class="trow" data-tile="' + id + '"><div class="tn"><span class="tic">' + ic + '</span><b>' + name + '</b></div>' +
-        '<button type="button" class="sw on" role="switch" aria-checked="true" aria-label="הצג את ' + name + '"><i></i></button></div>';
+      var handle = canOrder ? '<button type="button" class="ht-drag" draggable="false" aria-pressed="false" aria-label="גרירת ' + name + ' לשינוי הסדר" title="גרירה לשינוי הסדר">☰</button>' : '';
+      var arrows = canOrder ? '<div class="ht-arrows"><button type="button" data-move="-1" aria-label="הזזת ' + name + ' למעלה">▲</button><button type="button" data-move="1" aria-label="הזזת ' + name + ' למטה">▼</button></div>' : '';
+      var end = t.locked ? '<span class="tfix">תמיד מוצגת</span>' :
+        '<button type="button" class="sw on" role="switch" aria-checked="true" aria-label="הצג את ' + name + '"><i></i></button>';
+      return '<div class="trow' + (t.locked ? ' lock' : '') + '" data-tile="' + id + '">' + handle +
+        '<div class="tn"><span class="tic">' + ic + '</span><b>' + name + '</b></div>' + arrows +
+        '<div class="ht-vis">' + end + '</div></div>';
     }).join('');
     $('htList').innerHTML = html;
     paintTiles();
   }
   $('htList').addEventListener('click', function (e) {
+    var row = e.target.closest('.trow'); if (!row) return;
+    var id = row.getAttribute('data-tile');
+    var move = e.target.closest('[data-move]');
+    if (move && canOrder) {
+      if (carPick) endCarPick(true);
+      var list = HT.order(), i = list.indexOf(id), j = i + Number(move.getAttribute('data-move'));
+      if (i < 0 || j < 0 || j >= list.length) return;
+      var tmp = list[i]; list[i] = list[j]; list[j] = tmp;
+      HT.setOrder(list);
+      paintTiles();
+      announce(id);
+      // Keep the moved row visible after using the arrows.
+      var topEl = document.querySelector('body.st > .top');
+      var top = topEl ? topEl.getBoundingClientRect().bottom : 0;
+      var rect = row.getBoundingClientRect();
+      if (rect.top < top) window.scrollBy(0, rect.top - top - 4);
+      else if (rect.bottom > window.innerHeight) window.scrollBy(0, rect.bottom - window.innerHeight + 4);
+      return;
+    }
+    if (e.target.closest('.ht-drag') && canOrder) {
+      if (suppressHandleClick) { suppressHandleClick = false; return; }
+      if (inCar()) {
+        if (carPick && carPick.row === row) { endCarPick(true); return; }
+        if (carPick) endCarPick(true);
+        var r = row.getBoundingClientRect();
+        carPick = { row: row, initial: ids(), startY: r.top + r.height / 2, y: r.top + r.height / 2, moved: false };
+        row.classList.add('dragging');
+        window.AAInput = carInput;
+        $('htOrderHelp').textContent = 'נבחרה «' + row.querySelector('.tn b').textContent + '». החליקו למעלה או למטה כדי להזיז אותה, או לחצו שוב על ☰ לביטול.';
+        armCarTimer();
+        paintOrder();
+      }
+      return;
+    }
     var sw = e.target.closest('.sw'); if (!sw) return;
-    var row = sw.closest('.trow'); if (!row || row.classList.contains('lock')) return;
-    HT.setHidden(row.getAttribute('data-tile'), sw.classList.contains('on'));   // on -> hide
+    if (row.classList.contains('lock')) return;
+    HT.setHidden(id, sw.classList.contains('on'));   // on -> hide
   });
   $('htAll').addEventListener('click', function () { HT.showAll(); });
+  if (canOrder) {
+    htList.addEventListener('pointerdown', function (e) {
+      var h = e.target.closest && e.target.closest('.ht-drag');
+      if (!h || drag || e.isPrimary === false || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      var row = h.closest('.trow');
+      if (!row) return;
+      suppressHandleClick = false;
+      drag = { row: row, handle: h, pid: e.pointerId, startY: e.clientY, y: e.clientY, moved: false, initial: ids(), raf: 0 };
+      drag.raf = requestAnimationFrame(autoScroll);
+    });
+    document.addEventListener('pointermove', function (e) {
+      if (!drag || e.pointerId !== drag.pid) return;
+      drag.y = e.clientY;
+      if (!drag.moved) {
+        if (Math.abs(e.clientY - drag.startY) < 6) return;
+        if (carPick) endCarPick(true);
+        if (!drag) return;
+        drag.moved = true;
+        drag.row.classList.add('dragging');
+        document.documentElement.classList.add('ht-dragging');
+        try { htList.setPointerCapture(e.pointerId); } catch (err) {}
+      }
+      if (e.cancelable) e.preventDefault();
+      placeAt(drag.row, e.clientY);
+    }, { passive: false });
+    document.addEventListener('pointerup', function (e) {
+      if (!drag || e.pointerId !== drag.pid) return;
+      if (drag.moved) placeAt(drag.row, e.clientY);
+      finishDrag(false);
+    });
+    document.addEventListener('pointercancel', function (e) {
+      if (drag && e.pointerId === drag.pid) finishDrag(true);
+    });
+    htList.addEventListener('lostpointercapture', function (e) {
+      if (drag && e.target === htList && e.pointerId === drag.pid) finishDrag(true);
+    });
+    htList.addEventListener('touchmove', function (e) {
+      if (drag && e.cancelable) e.preventDefault();
+    }, { passive: false });
+    htList.addEventListener('dragstart', function (e) { e.preventDefault(); });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { if (drag) finishDrag(true); if (carPick) endCarPick(false); }
+    });
+    window.addEventListener('pagehide', function () {
+      if (drag) finishDrag(true);
+      if (carPick) endCarPick(true);
+    });
+    document.addEventListener('click', function (e) {
+      if (!carPick) return;
+      var t = e.target;
+      if (t.closest && (t.closest('.ht-drag') || t.closest('#htReset'))) return;
+      endCarPick(true);
+    }, true);
+    $('htReset').addEventListener('click', function () {
+      if (drag) finishDrag(true);
+      if (carPick) endCarPick(false);
+      HT.resetOrder();
+      paintTiles();
+      $('htOrderLive').textContent = 'הסדר המקורי שוחזר';
+    });
+    $('htOrderHelp').textContent = helpText();
+  }
+
   HT.onChange(paintTiles);
   buildTiles();
 

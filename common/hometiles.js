@@ -57,24 +57,41 @@
     });
     return out;
   }
-  function keyOf(arr) { return norm(arr).slice().sort().join('\n'); }
-  function read() {
+  var memOrder = null;
+  function defaults() { return CATALOG.map(function (c) { return c.id; }); }
+  function normOrder(arr) {
+    var out = [], seen = Object.create(null);
+    (Array.isArray(arr) ? arr : []).forEach(function (id) {
+      if (typeof id !== 'string' || !Object.prototype.hasOwnProperty.call(KNOWN, id) || seen[id]) return;
+      seen[id] = 1; out.push(id);
+    });
+    CATALOG.forEach(function (c) {
+      if (!seen[c.id]) { seen[c.id] = 1; out.push(c.id); }
+    });
+    return out;
+  }
+  function state() {
     try {
       var v = localStorage.getItem(KEY);
-      if (!v) return mem ? norm(mem) : [];
+      if (!v) return { h: mem ? norm(mem) : [], order: memOrder ? normOrder(memOrder) : null };
       var j = JSON.parse(v);
-      if (Array.isArray(j)) return norm(j);
-      if (j && Array.isArray(j.h)) return norm(j.h);
-      return [];
-    } catch (e) { return mem ? norm(mem) : []; }
+      if (Array.isArray(j)) return { h: norm(j), order: null };
+      if (j && Array.isArray(j.h)) return { h: norm(j.h), order: Array.isArray(j.order) ? normOrder(j.order) : null };
+      return { h: [], order: null };
+    } catch (e) { return { h: mem ? norm(mem) : [], order: memOrder ? normOrder(memOrder) : null }; }
   }
-  function write(arr) {
+  function keyOf(arr) { return norm(arr).slice().sort().join('\n') + '|' + JSON.stringify(state().order); }
+  function read() { return state().h; }
+  function order() { return state().order || defaults(); }
+  function save(arr, custom) {
     var h = norm(arr);
     mem = h;
-    try { localStorage.setItem(KEY, JSON.stringify(h)); } catch (e) {}
+    memOrder = custom ? normOrder(custom) : null;
+    try { localStorage.setItem(KEY, JSON.stringify(memOrder ? { h: h, order: memOrder } : h)); } catch (e) {}
     try { if (bc) bc.postMessage(h); } catch (e) {}
     check();
   }
+  function write(arr) { save(arr, state().order); }
   function fire(h) { listeners.slice().forEach(function (f) { try { f(h); } catch (e) {} }); }
   function check() {
     var h = read(), k = keyOf(h);
@@ -91,7 +108,11 @@
         var all = RETIRED_GROUP[g].every(function (id) { return raw.indexOf(id) >= 0; });
         if (all && out.indexOf(g) < 0) out.push(g);
       });
-      if (JSON.stringify(out) !== JSON.stringify(raw)) { mem = out; localStorage.setItem(KEY, JSON.stringify(out)); }
+      if (JSON.stringify(out) !== JSON.stringify(raw)) {
+        mem = out;
+        var next = j && !Array.isArray(j) && Array.isArray(j.order) ? { h: out, order: j.order } : out;
+        localStorage.setItem(KEY, JSON.stringify(next));
+      }
     } catch (e) {}
   }
   migrate();
@@ -116,11 +137,40 @@
       write(h);
     },
     showAll: function () { write([]); },
+    order: function () { return order(); },
+    customOrder: function () { return !!state().order; },
+    setOrder: function (arr) {
+      if (!Array.isArray(arr)) return;
+      var n = normOrder(arr), cur = state();
+      if (cur.order && cur.order.join('\n') === n.join('\n')) return;
+      if (!cur.order && defaults().join('\n') === n.join('\n')) return;
+      save(cur.h, n);
+    },
+    resetOrder: function () { save(read(), null); },
     apply: function (root) {
-      (root || document).querySelectorAll('[data-tile]').forEach(function (el) {
+      root = root || document;
+      root.querySelectorAll('[data-tile]').forEach(function (el) {
         var id = el.getAttribute('data-tile');
         el.classList.toggle('hid', !!(id && id !== SETTINGS_ID && window.CarHubHomeTiles.isHidden(id)));
       });
+      var grid = root.querySelector ? root.querySelector('body.home > main.grid') : null;
+      if (!grid && root.matches && root.matches('main.grid')) grid = root;
+      if (grid) {
+        var tiles = Array.prototype.filter.call(grid.children, function (el) { return el.hasAttribute('data-tile'); });
+        var idx = Object.create(null);
+        order().forEach(function (id, i) { idx[id] = i; });
+        var sorted = tiles.map(function (el, i) {
+          var id = el.getAttribute('data-tile');
+          return { el: el, rank: Object.prototype.hasOwnProperty.call(idx, id) ? idx[id] : CATALOG.length, i: i };
+        }).sort(function (a, b) { return a.rank - b.rank || a.i - b.i; });
+        if (sorted.some(function (x, i) { return x.el !== tiles[i]; })) {
+          var active = document.activeElement;
+          sorted.forEach(function (x) { grid.appendChild(x.el); });
+          if (active && grid.contains(active) && active !== document.activeElement) {
+            try { active.focus({ preventScroll: true }); } catch (e) {}
+          }
+        }
+      }
     },
     onChange: function (fn) { if (typeof fn === 'function') listeners.push(fn); }
   };
