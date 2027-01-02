@@ -3,10 +3,18 @@
 // intercepts /api/, so the app always gets the live file from the network (offline: the request fails and no notice is shown).
 // When a new APK is published: set "latest", add its entry at the top of "versions", and update the download page.
 const DATA = {
- "latest": "2.52",
+ "latest": "2.53",
  "apk": "/download/CarHub.apk",
  "page": "https://car-hub-il.vercel.app/download/",
  "versions": [
+  {
+   "v": "2.53",
+   "date": "2027-01-02",
+   "changes": [
+    "🛡️ «המקלט הקרוב» ברכב: תוקן הניווט ב־Android Auto. לחיצה על «נווט» או על כפתורי הניווט במסך המקלטים פותחת את אפליקציית הניווט כמו במסך «אוכל בדרך», בלי מסך בחירה שחוזר על עצמו.",
+    "בטלפון, הכפתור «Google Maps» במסך המקלטים ממשיך לפתוח את Google Maps."
+   ]
+  },
   {
    "v": "2.52",
    "date": "2027-01-02",
