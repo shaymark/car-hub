@@ -80,6 +80,7 @@ function mock() {
     await p.click('#oMinus'); await p.click('#oNum'); await sleep(100);
     ok('other floor -6 chosen', /-6/.test(await txt(p, '#floorBig')), await txt(p, '#floorBig'));
     await p.click('#navBtn');
+    await p.click('#ch-navpicker .ch-np-waze');
     ok('נווט calls pkWalk', (await p.evaluate(() => window.__calls)).includes('walk'));
     await p.click('.lot .btn.del'); await sleep(50);
     ok('delete asks to confirm', /בטוח/.test(await txt(p, '.lot .btn.del')));
